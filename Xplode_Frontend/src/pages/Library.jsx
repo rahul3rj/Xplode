@@ -84,11 +84,6 @@ export default function Library() {
   const selectedGame = combinedGames.find((game) => String(game.steam_appid) === String(selectedId));
 
   const selectGame = (id) => { setSelectedId(id); setRecentId(id); recordGameView(id); };
-  const handleVerified = (id) => {
-    const update = (games) => games.map((game) => String(game.steam_appid) === String(id) ? { ...game, verified: true } : game);
-    setUserGames(update);
-    setUserFavorites(update);
-  };
   const handleDeleteGame = async (id) => {
     const inLibrary = userGames.some((game) => String(game.steam_appid) === String(id));
     const inFavorite = userFavorites.some((game) => String(game.steam_appid) === String(id));
@@ -118,7 +113,7 @@ export default function Library() {
             <button type="button" onClick={() => recentId !== null && selectGame(recentId)} disabled={recentId === null || String(selectedId) === String(recentId) || !combinedGames.some((game) => String(game.steam_appid) === String(recentId))} aria-label="Return to last game"><ChevronRight size={18} /></button>
           </div><h1 id="library-title">Library {selectedId === null && <span>{filteredGames.length}</span>}</h1><div className="library-section-line" /></div>
           <div key={selectedId === null ? "grid" : selectedId} className="library-main-scroll" tabIndex={0} aria-label={selectedId === null ? "Library games" : "Game details"}>
-          {loading ? <div className="library-empty"><LoadingIndicator label="Loading your library" /></div> : error ? <div className="library-empty" role="alert"><p>{error}</p><button type="button" onClick={() => window.location.reload()}>Try again</button></div> : selectedId !== null && selectedGame ? <div className="library-details"><LibDetails key={selectedGame.steam_appid} game={selectedGame} onVerified={handleVerified} /></div> : filteredGames.length ? <LibGames games={filteredGames} onSelect={selectGame} /> : <div className="library-empty"><h3>{searchTerm ? "No games found" : activeFilter === "favorite" ? "No favorites yet" : activeFilter === "installed" ? "No installed games" : "Your library is empty"}</h3><p>{searchTerm ? "Try a different search term." : activeFilter === "all" ? "Explore the store and add games to your collection." : "Games in this filter will appear here."}</p>{!searchTerm && activeFilter === "all" && <Link to="/store">Explore the store</Link>}</div>}
+          {loading ? <div className="library-empty"><LoadingIndicator label="Loading your library" /></div> : error ? <div className="library-empty" role="alert"><p>{error}</p><button type="button" onClick={() => window.location.reload()}>Try again</button></div> : selectedId !== null && selectedGame ? <div className="library-details"><LibDetails key={selectedGame.steam_appid} game={selectedGame} /></div> : filteredGames.length ? <LibGames games={filteredGames} onSelect={selectGame} /> : <div className="library-empty"><h3>{searchTerm ? "No games found" : activeFilter === "favorite" ? "No favorites yet" : activeFilter === "installed" ? "No installed games" : "Your library is empty"}</h3><p>{searchTerm ? "Try a different search term." : activeFilter === "all" ? "Explore the store and add games to your collection." : "Games in this filter will appear here."}</p>{!searchTerm && activeFilter === "all" && <Link to="/store">Explore the store</Link>}</div>}
           </div>
         </section>
         <aside className="library-panel" aria-label="Game list">

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowDown, ArrowUpRight, Download, Gamepad2, Image as ImageIcon, MessagesSquare, Monitor, PanelsTopLeft, Radio, Terminal } from "lucide-react";
 import StoreFooter from "../components/StoreFooter";
 import windowsDemo from "../assets/launcher-downloads/xplode-2.0.0-windows-demo.zip?url&no-inline";
@@ -70,7 +70,12 @@ function FeatureArt({ type }) {
 
 export default function Launcher({ standalone = false }) {
   const [mode, setMode] = useState(modes[0]);
+  const { hash } = useLocation();
   const screenshot = previews[`../assets/launcher/${mode.id}.webp`];
+
+  useEffect(() => {
+    if (hash === "#launcher-platforms") document.getElementById("launcher-platforms")?.scrollIntoView({ block: "start" });
+  }, [hash]);
 
   return (
     <main className={`launcher-page${standalone ? " launcher-page--public" : ""}`}>

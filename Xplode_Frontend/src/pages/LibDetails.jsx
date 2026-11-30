@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowDownToLine, ArrowUpRight, Check, Clock3, Gamepad2, MessageCircle, MonitorDown, Play, ShieldCheck, Store, UsersRound, X } from "lucide-react";
 import axios from "../utils/axios";
-import { recordCommunityActivity } from "../utils/communityActivity";
 import ArtworkImage from "../components/ArtworkImage";
 import { useSocket } from "../contexts/SocketContext";
 import { libraryBannerSources } from "../utils/libraryPageArtwork";
@@ -9,6 +9,7 @@ import { libraryBannerSources } from "../utils/libraryPageArtwork";
 const formatTimeAgo = (dateValue) => {
   if (!dateValue) return "recently";
   const date = new Date(dateValue);
+  if (!Number.isFinite(date.getTime())) return "recently";
   const now = new Date();
   const diffInSeconds = Math.max(0, Math.floor((now - date) / 1000));
 
@@ -47,25 +48,48 @@ const getAvatarSrc = (profilePic) => {
   return "/profile/profile_pic2.jpg";
 };
 
-const LibDetails = ({ game, onVerified }) => {
+function LauncherPrompt({ onClose }) {
+  const dialogRef = useRef(null);
+  const hasBothBuilds = Boolean(import.meta.env.VITE_LAUNCHER_WINDOWS_URL?.trim() && import.meta.env.VITE_LAUNCHER_LINUX_URL?.trim());
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => { if (dialog?.open) dialog.close(); };
+  }, []);
+
+  return <dialog ref={dialogRef} className="library-launcher-dialog" aria-labelledby="library-launcher-title" aria-describedby="library-launcher-description" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="library-launcher-dialog-top"><span className="library-launcher-dialog-icon"><MonitorDown size={22} aria-hidden="true" /></span><button type="button" className="library-launcher-dialog-close" aria-label="Close" onClick={onClose}><X size={19} aria-hidden="true" /></button></div>
+    <h2 id="library-launcher-title">Your games, in the launcher</h2>
+    <p id="library-launcher-description">Game verification and launching are coming to the Xplode Launcher. Visit the download page to see the available builds.</p>
+    {!hasBothBuilds && <p className="library-launcher-dialog-note">Some download options currently offer demo files.</p>}
+    <div className="library-launcher-dialog-actions"><Link to="/launcher#launcher-platforms" className="library-launcher-dialog-download">Download launcher <ArrowDownToLine size={16} aria-hidden="true" /></Link><button type="button" className="library-launcher-dialog-later" onClick={onClose}>Maybe later</button></div>
+  </dialog>;
+}
+
+const LibDetails = ({ game }) => {
   const [bannerIndex, setBannerIndex] = useState(0);
   const [logoFailed, setLogoFailed] = useState(false);
-  const [isVerified, setIsVerified] = useState(game.verified);
-  const [verifying, setVerifying] = useState(false);
+  const isVerified = Boolean(game.verified);
+  const [showLauncherPrompt, setShowLauncherPrompt] = useState(false);
   const [friendsWhoPlay, setFriendsWhoPlay] = useState([]);
   const [loadingFriends, setLoadingFriends] = useState(true);
+  const [friendsError, setFriendsError] = useState(false);
+  const lastPlayed = game.lastPlayed;
   const { socket } = useSocket() || {};
   const navigate = useNavigate();
 
   const fetchFriendsWhoPlay = useCallback(async () => {
     if (!game?.steam_appid) return;
     try {
+      setFriendsError(false);
       const response = await axios.get(`/library/friends-who-play/${game.steam_appid}`);
       if (Array.isArray(response.data)) {
         setFriendsWhoPlay(response.data);
       }
     } catch (err) {
       console.error("Error fetching friends who play:", err);
+      setFriendsError(true);
     } finally {
       setLoadingFriends(false);
     }
@@ -110,80 +134,6 @@ const LibDetails = ({ game, onVerified }) => {
     return { recentlyPlayed: recent, previouslyPlayed: previous };
   }, [friendsWhoPlay]);
 
-   const handleVerify = async () => {
-    setVerifying(true);
-    try {
-      const response = await axios.post(
-        `/library/verify/${game.steam_appid}`,
-        {}, // empty body since we're using params
-        {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        }
-      );
-
-      if (response.data.success) {
-        setIsVerified(true);
-        onVerified?.(game.steam_appid);
-        alert("Game verified successfully!");
-      } else {
-        alert(`Verification failed: ${response.data.message}`);
-      }
-    } catch (error) {
-      console.error("Error verifying game:", error);
-      
-      // Better error handling with axios
-      if (error.response) {
-        // Server responded with error status
-        alert(`Verification failed: ${error.response.data.message || error.response.statusText}`);
-      } else if (error.request) {
-        // Request was made but no response received
-        alert("Network error. Please check your connection.");
-      } else {
-        // Something else happened
-        alert("Error verifying game. Please try again.");
-      }
-    } finally {
-      setVerifying(false);
-    }
-  };
-
-  const handlePlay = async () => {
-    // Optimistically update the first friend's lastPlayed in local state so the UI updates immediately
-    if (friendsWhoPlay.length > 0) {
-      setFriendsWhoPlay((prev) => {
-        if (!prev || !prev.length) return prev;
-        const now = new Date();
-        const updated = [...prev];
-        updated[0] = { ...updated[0], lastPlayed: now };
-        return updated.sort((a, b) => new Date(b.lastPlayed) - new Date(a.lastPlayed));
-      });
-    }
-
-    try {
-      await axios.post(`/library/play/${game.steam_appid}`, {
-        name: game.name,
-        portrait_image: game.portrait_image,
-        hero_image: game.hero_image,
-      });
-      fetchFriendsWhoPlay();
-    } catch (err) {
-      console.error("Error updating play status:", err);
-    }
-
-    recordCommunityActivity(game, "launched");
-
-    // Launch steam protocol safely (doesn't matter if game actually opens or not)
-    try {
-      if (game?.steam_appid) {
-        window.location.href = `steam://rungameid/${game.steam_appid}`;
-      }
-    } catch (e) {
-      console.log("Steam launch skipped:", e);
-    }
-  };
-
   if (!game) {
     return (
       <div className="h-full w-full flex items-center justify-center">
@@ -211,202 +161,59 @@ const LibDetails = ({ game, onVerified }) => {
           /> : <span className="library-detail-title">{game.name}</span>}
         </div>
       </div>
-      <div className="library-detail-actions h-[10vh] w-full flex items-center justify-between">
-        {/* verify game files logic dalna hai yaha par */}
-        <button
-          onClick={isVerified ? handlePlay : handleVerify}
-          disabled={verifying}
-          className="px-12 py-2 cursor-pointer rounded-sm bg-[#A641FF] text-white disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {verifying ? (
-            "Verifying..."
-          ) : isVerified ? (
-            <>
-              <i className="ri-play-fill text-white text-xl"></i> Play
-            </>
-          ) : (
-            <>Verify Now</>
-          )}
-        </button>
-        <div className="library-detail-secondary flex items-center justify-center gap-2">
-          <button
-            className="px-8 py-2 cursor-pointer rounded-sm hover:bg-[#8800FF]/40 bg-[#8800FF]/20 text-white transition-all duration-200 ease-in-out"
-            onClick={() => navigate(`/store/game/${game.steam_appid}`)}
-          >
-            {" "}
-            <i className="ri-store-2-fill text-white text-xl"></i> Store Page
+      <div className="library-detail-actions">
+        <div className="library-detail-primary-group">
+          <button type="button" className="library-detail-play" onClick={() => setShowLauncherPrompt(true)}>
+            {isVerified ? <><Play size={16} fill="currentColor" aria-hidden="true" /> Play</> : <><ShieldCheck size={16} aria-hidden="true" /> Verify now</>}
           </button>
-          <button className="px-8 py-2 cursor-pointer rounded-sm hover:bg-[#8800FF]/40 bg-[#8800FF]/20 text-white flex items-center justify-center gap-1 transition-all duration-200 ease-in-out">
-            {" "}
-            <img src="/community.svg" alt="" className="py-1" /> Community
-          </button>
-          <button className="px-3 py-2 cursor-pointer rounded-sm hover:bg-[#8800FF]/40 bg-[#8800FF]/20 text-white transition-all duration-200 ease-in-out">
-            {" "}
-            <img
-              src="/HomePage/Shopping Cart.svg"
-              alt=""
-              className="py-1 h-7"
-            />{" "}
-          </button>
-          <button className="px-3 py-2 cursor-pointer rounded-sm hover:bg-[#8800FF]/40 bg-[#8800FF]/20 text-white transition-all duration-200 ease-in-out">
-            {" "}
-            <i className="ri-settings-3-fill text-white text-xl"></i>{" "}
-          </button>
+          <div className="library-detail-play-info">
+            <span>Manage in the Xplode Launcher</span>
+            <small>Game launching is coming to the desktop app</small>
+          </div>
+        </div>
+        <div className="library-detail-secondary">
+          <button type="button" onClick={() => navigate("/store/game/" + game.steam_appid)}><Store size={16} aria-hidden="true" /> Store page <ArrowUpRight size={14} aria-hidden="true" /></button>
+          <button type="button" onClick={() => navigate("/community/" + encodeURIComponent(game.steam_appid), { state: { communityGame: game } })}><MessageCircle size={16} aria-hidden="true" /> Community <ArrowUpRight size={14} aria-hidden="true" /></button>
         </div>
       </div>
-      <div className="library-detail-lower h-[34vh] w-full flex justify-between items-center overflow-auto hide-scrollbar">
-        <div className="library-detail-activity h-[34vh] w-[38vw]">
-          <h1 className="text-md font-[gilroy-bold] text-[#A641FF]">
-            ACTIVITY
-          </h1>
-          <div className="flex flex-col justify-center items-end">
-            <input
-              type="text"
-              placeholder="Share your experience to your Friends..."
-              className="w-full px-4 py-3 rounded-sm shadow-md placeholder:text-[#696969] outline-none text-white bg-[#8800FF]/20 mt-2 mb-2"
-            />
-            <button className="px-12 py-3 cursor-pointer rounded-sm hover:bg-[#8800FF]/40 bg-[#8800FF]/20 text-white transition-all duration-200 ease-in-out">
-              Post
-            </button>
+      <div className="library-detail-lower">
+        <section className="library-detail-activity" aria-labelledby="library-activity-title">
+          <div className="library-detail-section-heading">
+            <div><h2 id="library-activity-title">Activity</h2><p>Your journey with {game.name}</p></div>
+            <Clock3 size={19} aria-hidden="true" />
           </div>
-          <div className="h-auto w-full flex flex-col justify-center items-center mb-5 mt-5">
-            <div className="h-[3vh] w-full flex items-center justify-between">
-              <h1 className="text-sm font-[gilroy] text-[#696969] px-3 ">
-                September 05
-              </h1>
-              <div className="h-[1px] w-[79%] bg-[#696969]"></div>
-            </div>
-            <div className="library-detail-achievement h-[10vh] w-full mt-2 rounded-sm bg-[#8800FF]/20 flex justify-start items-center">
-              <img src="/medal.svg" alt="" className="h-full w-[5vw] py-2" />
-              <div className="h-full w-auto flex flex-col justify-center items-start">
-                <h1 className="text-xs font-[gilroy] text-[#696969]">
-                  new Achievement Unlocked!
-                </h1>
-                <h1 className="text-xl font-[gilroy] text-[#696969]">
-                  Brought Your Friend To{" "}
-                  <span className="bg-[linear-gradient(90deg,#A641FF_0%,#FF29C3_100%)] bg-clip-text text-transparent">
-                    Xplode
-                  </span>
-                </h1>
-              </div>
-            </div>
+          <div className="library-activity-card">
+            {(lastPlayed || (game._isLibrary && game.addedAt)) ? <div className="library-activity-list">
+              {lastPlayed && <div className="library-activity-item"><span className="library-activity-icon"><Play size={16} fill="currentColor" aria-hidden="true" /></span><div><strong>Played {game.name}</strong><span>{formatTimeAgo(lastPlayed)}</span></div></div>}
+              {game._isLibrary && game.addedAt && <div className="library-activity-item"><span className="library-activity-icon"><Check size={17} aria-hidden="true" /></span><div><strong>Added to your library</strong><span>{formatTimeAgo(game.addedAt)}</span></div></div>}
+            </div> : <div className="library-activity-empty"><span className="library-activity-icon"><Gamepad2 size={19} aria-hidden="true" /></span><div><strong>Your story starts here</strong><p>Activity for this game will appear here.</p></div></div>}
           </div>
-          <div className="h-auto w-full flex flex-col justify-center items-center mb-5 ">
-            <div className="h-[3vh] w-full flex items-center justify-between">
-              <h1 className="text-sm font-[gilroy] text-[#696969] px-3 ">
-                September 05
-              </h1>
-              <div className="h-[1px] w-[79%] bg-[#696969]"></div>
-            </div>
-            <div className="library-detail-achievement h-[10vh] w-full mt-2 rounded-sm bg-[#8800FF]/20 flex justify-start items-center">
-              <img src="/medal.svg" alt="" className="h-full w-[5vw] py-2" />
-              <div className="h-full w-auto flex flex-col justify-center items-start">
-                <h1 className="text-xs font-[gilroy] text-[#696969]">
-                  new Achievement Unlocked!
-                </h1>
-                <h1 className="text-xl font-[gilroy] text-[#696969]">
-                  Brought Your Friend To{" "}
-                  <span className="bg-[linear-gradient(90deg,#A641FF_0%,#FF29C3_100%)] bg-clip-text text-transparent">
-                    Xplode
-                  </span>
-                </h1>
-              </div>
-            </div>
+          <div className="library-community-card">
+            <div className="library-community-icon"><MessageCircle size={19} aria-hidden="true" /></div>
+            <div className="library-community-copy"><h3>Better with your homies</h3><p>Share your thoughts and see what other players are saying.</p></div>
+            <button type="button" onClick={() => navigate("/community/" + encodeURIComponent(game.steam_appid), { state: { communityGame: game } })}>Visit community <ArrowUpRight size={15} aria-hidden="true" /></button>
           </div>
-        </div>
-        <div className="library-detail-friends h-[34vh] w-[20vw] bg-[#8800FF]/20 rounded-sm px-5 py-5 overflow-y-auto hide-scrollbar">
-          <div className="h-auto w-full flex items-center justify-between">
-            <h1 className="text-sm font-[gilroy-bold] text-[#A641FF] ">
-              FRIENDS WHO PLAY
-            </h1>
-            {friendsWhoPlay.length > 0 && (
-              <span className="text-xs font-[gilroy-bold] text-[#696969]">
-                {friendsWhoPlay.length}
-              </span>
-            )}
+        </section>
+        <aside className="library-detail-friends" aria-labelledby="library-friends-title">
+          <div className="library-detail-section-heading">
+            <div><h2 id="library-friends-title">Friends who play</h2><p>Play requests recorded on Xplode</p></div>
+            {!loadingFriends && !friendsError && <span className="library-friends-count" aria-label={friendsWhoPlay.length + " friends"}><UsersRound size={15} aria-hidden="true" /> {friendsWhoPlay.length}</span>}
           </div>
-
-          {loadingFriends ? (
-            <div className="h-[20vh] w-full flex items-center justify-center">
-              <span className="text-xs font-[gilroy] text-[#696969]">Loading...</span>
-            </div>
-          ) : friendsWhoPlay.length === 0 ? (
-            <div className="h-[20vh] w-full flex flex-col items-center justify-center text-center px-2">
-              <p className="text-xs font-[gilroy] text-[#696969]">
-                None of your friends have played this game yet
-              </p>
-            </div>
-          ) : (
-            <>
-              {recentlyPlayed.length > 0 && (
-                <>
-                  <div className="flex justify-between items-center mt-3">
-                    <h1 className="text-xs font-[gilroy-bold] text-[#696969] whitespace-nowrap mr-2">
-                      RECENTLY PLAYED
-                    </h1>
-                    <div className="h-[1px] flex-1 bg-[#696969]"></div>
-                  </div>
-                  {recentlyPlayed.map((friend) => (
-                    <div key={friend._id} className="h-[7vh] w-full flex justify-start items-center mt-3">
-                      <div className="h-[5vh] w-[5vh] flex-shrink-0 rounded-full overflow-hidden border border-[#A641FF]">
-                        <img
-                          src={getAvatarSrc(friend.profilePic)}
-                          alt={friend.name || friend.username}
-                          className="h-full w-full object-cover"
-                          onError={(e) => {
-                            e.currentTarget.src = "/profile/profile_pic2.jpg";
-                          }}
-                        />
-                      </div>
-                      <div className="h-full w-auto flex flex-col justify-center items-start gap-1 ml-3 truncate">
-                        <h1 className="text-sm font-[gilroy-bold] text-white truncate">
-                          {friend.name || friend.username}
-                        </h1>
-                        <h1 className="text-xs font-[gilroy-bold] text-[#696969]">
-                          {formatTimeAgo(friend.lastPlayed)}
-                        </h1>
-                      </div>
-                    </div>
-                  ))}
-                </>
-              )}
-
-              {previouslyPlayed.length > 0 && (
-                <>
-                  <div className="flex justify-between items-center mt-3">
-                    <h1 className="text-xs font-[gilroy-bold] text-[#696969] whitespace-nowrap mr-2">
-                      PREVIOUSLY PLAYED
-                    </h1>
-                    <div className="h-[1px] flex-1 bg-[#696969]"></div>
-                  </div>
-                  {previouslyPlayed.map((friend) => (
-                    <div key={friend._id} className="h-[7vh] w-full flex justify-start items-center mt-3">
-                      <div className="h-[5vh] w-[5vh] flex-shrink-0 rounded-full overflow-hidden border border-[#A641FF]">
-                        <img
-                          src={getAvatarSrc(friend.profilePic)}
-                          alt={friend.name || friend.username}
-                          className="h-full w-full object-cover"
-                          onError={(e) => {
-                            e.currentTarget.src = "/profile/profile_pic2.jpg";
-                          }}
-                        />
-                      </div>
-                      <div className="h-full w-auto flex flex-col justify-center items-start gap-1 ml-3 truncate">
-                        <h1 className="text-sm font-[gilroy-bold] text-white truncate">
-                          {friend.name || friend.username}
-                        </h1>
-                        <h1 className="text-xs font-[gilroy-bold] text-[#696969]">
-                          {formatTimeAgo(friend.lastPlayed)}
-                        </h1>
-                      </div>
-                    </div>
-                  ))}
-                </>
-              )}
-            </>
-          )}
-        </div>
+          {loadingFriends ? <div className="library-friends-state">Loading friends…</div>
+            : friendsError ? <div className="library-friends-state">Couldn’t load your friends right now.</div>
+            : !friendsWhoPlay.length ? <div className="library-friends-state"><UsersRound size={21} aria-hidden="true" /><span>No friends have requested to play this game on Xplode yet.</span></div>
+            : <div className="library-friend-groups">
+              {[{ label: "Recent play requests", items: recentlyPlayed }, { label: "Earlier play requests", items: previouslyPlayed }].filter((group) => group.items.length > 0).map((group) => <div className="library-friend-group" key={group.label}>
+                <h3>{group.label}</h3>
+                {group.items.map((friend) => <div className="library-friend" key={friend._id}>
+                  <img src={getAvatarSrc(friend.profilePic)} alt="" onError={(event) => { if (!event.currentTarget.src.endsWith("/profile/profile_pic2.jpg")) event.currentTarget.src = "/profile/profile_pic2.jpg"; }} />
+                  <div><strong>{friend.name || friend.username}</strong><span>Requested play {formatTimeAgo(friend.lastPlayed)}</span></div>
+                </div>)}
+              </div>)}
+            </div>}
+        </aside>
       </div>
+      {showLauncherPrompt && <LauncherPrompt onClose={() => setShowLauncherPrompt(false)} />}
     </div>
   );
 };
