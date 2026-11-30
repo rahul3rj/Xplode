@@ -30,6 +30,14 @@ npm start
 
 Then open **[http://localhost:5173](http://localhost:5173)** to enter the world of Xplode.
 
+### Backend health check
+
+`GET /health` returns `{"status":"ok"}` when the backend process is responding. It is a lightweight liveness check and does not check MongoDB or external services.
+
+After deploying the backend, create an HTTP(s) monitor in UptimeRobot pointed at your deployed HTTPS health URL, such as `https://your-service.onrender.com/health`, and select the five-minute interval. The monitor is configured in UptimeRobot, not in the backend or GitHub Actions.
+
+External monitoring can reduce idle spin-downs but cannot guarantee uptime. A continuously running free Render instance uses the workspace's included instance hours; review your hosting limits before enabling a monitor.
+
 ### Game download catalog
 
 Set `DOWNLOAD_CATALOG_ALLOWED_HOSTS` in the backend environment to a comma-separated list of exact HTTPS hostnames you approve for downloads. The primary feed URL defaults to the SteamRip catalog discussed for Xplode. Set `DOWNLOAD_CATALOG_URL` to use another Hydra-compatible feed. Use sources with permission to offer the listed downloads.
