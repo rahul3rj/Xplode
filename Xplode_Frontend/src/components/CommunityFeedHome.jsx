@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { ArrowUpRight, ChevronDown, Gamepad2, MessageCircle, RefreshCw, Search, UserPlus, UserCheck, Clock, X } from "lucide-react";
 import { getUserLibrary, getUserFavorite } from "../utils/addToLibrary";
@@ -12,10 +12,15 @@ import CommunityPostPage from "../pages/CommunityPostPage";
 import LiveStreamPage, { LiveChat } from "../pages/LiveStreamPage";
 import ArtworkImage from "./ArtworkImage";
 import LoadingIndicator from "./LoadingIndicator";
+import { SidebarSkeleton, FeedSkeleton } from "./CommunitySkeleton";
 import { getDemoPosts, updateDemoPost } from "../utils/communityDemo";
 import streams from "../data/liveStreamDemo.json";
 import creatorSnapshots from "../data/liveCreatorsSnapshot.json";
+import { applyCommunityReviewChange, toCommunityReview } from "../utils/communityReviews";
 import { getStreamFavoriteKey, getFavoriteHomies, STREAM_FAVORITES_CHANGED, getCurrentUserId } from "../utils/streamFavorites";
+import { creatorAvatarUrl, handleCreatorAvatarError } from "../utils/creatorAvatar";
+import { creatorStreamPath } from "../utils/creatorStreamPath";
+import { usePreferences } from "../utils/preferences";
 import {
   COMMUNITY_VOTE_EVENT,
   COMMUNITY_POST_EVENT,
@@ -46,8 +51,8 @@ const readPosts = () => {
         if (Array.isArray(posts)) posts.forEach((post) => all.push({ ...post, communityGameId: key.slice("xplode-community-posts-".length) }));
       } catch { /* Skip malformed entries without hiding the rest of the feed. */ }
     }
-  } catch { return getDemoPosts(); }
-  return [...all, ...getDemoPosts()].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  } catch { return all.filter((post) => !post.demo); }
+  return all.filter((post) => !post.demo).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 };
 
 function GameAvatar({ game }) {
@@ -102,6 +107,12 @@ function UserAvatar({ user }) {
   return <span className="community-feed-game-avatar">{pic ? <img src={pic} alt="" style={{ borderRadius: "50%" }} /> : <span style={{ display: "grid", placeItems: "center", width: "100%", height: "100%", borderRadius: "50%", background: "#313131", color: "#fff", fontSize: "13px", fontWeight: 700 }}>{(user.name || "?").charAt(0).toUpperCase()}</span>}</span>;
 }
 
+function CreatorSearchAvatar({ creator }) {
+  const [failed, setFailed] = useState(false);
+  const avatar = creatorAvatarUrl(creator);
+  return <span className="community-feed-game-avatar">{avatar && !failed ? <img src={avatar} alt="" onError={(event) => handleCreatorAvatarError(event, creator, () => setFailed(true))} /> : <span>{(creator.name || "?").charAt(0).toUpperCase()}</span>}</span>;
+}
+
 function FriendButton({ userId }) {
   const [status, setStatus] = useState("loading");
   const [busy, setBusy] = useState(false);
@@ -141,6 +152,7 @@ function CommunitySearch() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [userResults, setUserResults] = useState([]);
+  const [creatorResults, setCreatorResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -148,7 +160,7 @@ function CommunitySearch() {
 
   useEffect(() => {
     let active = true;
-    setResults([]); setUserResults([]); setError(false);
+    setResults([]); setUserResults([]); setCreatorResults([]); setError(false);
     if (!term) { setLoading(false); return () => { active = false; }; }
     setLoading(true);
     const timer = setTimeout(() => {
@@ -156,7 +168,8 @@ function CommunitySearch() {
       Promise.allSettled([
         axios.get("/games/search", { params: { q: term } }),
         axios.get("/friends/search", { params: { q: term } }),
-      ]).then(([gamesRes, usersRes]) => {
+        axios.get("/creators/search", { params: { q: term } }),
+      ]).then(([gamesRes, usersRes, creatorsRes]) => {
         if (!active) return;
         // Games
         if (gamesRes.status === "fulfilled") {
@@ -168,6 +181,7 @@ function CommunitySearch() {
         if (usersRes.status === "fulfilled") {
           setUserResults(Array.isArray(usersRes.value.data) ? usersRes.value.data : []);
         } else { setUserResults([]); }
+        setCreatorResults(creatorsRes.status === "fulfilled" && Array.isArray(creatorsRes.value.data) ? creatorsRes.value.data : []);
       }).catch(() => { if (active) setError(true); }).finally(() => { if (active) setLoading(false); });
     }, 300);
     return () => { active = false; clearTimeout(timer); };
@@ -179,6 +193,7 @@ function CommunitySearch() {
       {loading ? <div className="community-lookup-status"><LoadingIndicator label="Searching games & people" small /></div>
         : error ? <p className="community-lookup-status" role="alert">Could not search. Please try again.</p>
         : <>
+          {creatorResults.length > 0 && <><h3>Creators</h3>{creatorResults.map((creator) => <Link key={creator._id} className="community-lookup-result" to={creatorStreamPath(creator._id)} onClick={() => { setFocused(false); setQuery(""); }}><CreatorSearchAvatar creator={creator} /><span className="community-lookup-user-info"><strong>{creator.name}</strong><small>{creator.platform} · @{creator.handle}</small></span><ArrowUpRight size={15} aria-hidden="true" /></Link>)}</>}
           {/* People results */}
           {userResults.length > 0 && <>
             <h3>People</h3>
@@ -199,7 +214,7 @@ function CommunitySearch() {
             {results.map((game) => <Link key={idOf(game)} className="community-lookup-result" to={threadUrl(idOf(game))} state={{ communityGame: game }} onClick={() => { setFocused(false); setQuery(""); }}><GameAvatar game={game} /><span>{gameNameFor(game)}</span><ArrowUpRight size={15} aria-hidden="true" /></Link>)}
           </>}
           {/* No results */}
-          {!userResults.length && !results.length && <p className="community-lookup-status">No results found.</p>}
+          {!creatorResults.length && !userResults.length && !results.length && <p className="community-lookup-status">No results found.</p>}
         </>}
     </div>}
   </div>;
@@ -225,14 +240,19 @@ function ExpandedGame({ game, activity, inLibrary, onSelect }) {
   </button>;
 }
 
-function HomieRow({ stream, active }) {
+function HomieRow({ stream, active, details }) {
   const [imageFailed, setImageFailed] = useState(false);
   const platform = stream.platform || "youtube";
   const platformName = { youtube: "YouTube", kick: "Kick", twitch: "Twitch" }[platform] || platform;
-  return <Link className={`community-homie${active ? " is-active" : ""}`} to={`/community/live/${encodeURIComponent(stream.id)}`} aria-current={active ? "page" : undefined}><span className="community-homie-avatar">{stream.avatarUrl && !imageFailed ? <img src={stream.avatarUrl} alt="" loading="lazy" onError={() => setImageFailed(true)} /> : <span aria-hidden="true">{(stream.creator || "?").charAt(0).toUpperCase()}</span>}</span><span className="community-homie-info"><strong>{stream.creator}</strong><small>{platformName}</small></span><img className="community-homie-platform" src={`https://cdn.simpleicons.org/${platform}/ffffff`} alt="" /></Link>;
+  const avatarUrl = creatorAvatarUrl({ ...stream, avatarUrl: details?.avatarUrl || stream.avatarUrl });
+  const name = details?.name || stream.creator;
+  const status = details?.status === "offline" ? "Offline" : details?.status === "unavailable" ? "Status unavailable" : null;
+  useEffect(() => { setImageFailed(false); }, [avatarUrl]);
+  return <Link className={`community-homie community-homie--${platform}${details?.status === "live" ? " is-live" : ""}${active ? " is-active" : ""}`} to={`/community/live/${encodeURIComponent(stream.id)}`} aria-current={active ? "page" : undefined} aria-label={`${name}, ${platformName}${details?.status === "live" ? ", live" : status ? `, ${status}` : ""}`}><span className="community-homie-avatar">{avatarUrl && !imageFailed ? <img src={avatarUrl} alt="" loading="lazy" onError={(event) => handleCreatorAvatarError(event, stream, () => setImageFailed(true))} /> : <span aria-hidden="true">{(name || "?").charAt(0).toUpperCase()}</span>}</span><span className="community-homie-info"><strong>{name}</strong><small>{platformName}{status && ` · ${status}`}</small></span><img className="community-homie-platform" src={`https://cdn.simpleicons.org/${platform}/ffffff`} alt="" /></Link>;
 }
 
 export default function CommunityFeedHome({ initialCommunity, postId, liveId, explorer }) {
+  const { feedSort } = usePreferences();
   const { user } = useOutletContext() || {};
   const navigate = useNavigate();
   const location = useLocation();
@@ -244,8 +264,14 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
   const [posts, setPosts] = useState(readPosts);
   const [activity] = useState(getCommunityActivity);
   const [favoriteCreators, setFavoriteCreators] = useState([]);
+  const [homiesLoading, setHomiesLoading] = useState(true);
+  const [creatorStatuses, setCreatorStatuses] = useState({});
+  const [communitiesExpanded, setCommunitiesExpanded] = useState(true);
+  const [homiesExpanded, setHomiesExpanded] = useState(true);
   const [backendReviews, setBackendReviews] = useState([]);
   const [backendPosts, setBackendPosts] = useState([]);
+  const [feedLoading, setFeedLoading] = useState(true);
+  const [feedError, setFeedError] = useState("");
   const [selectedGame, setSelectedGame] = useState(initialCommunity || "all");
   const [linkedGame, setLinkedGame] = useState(() => {
     if (!initialCommunity) return null;
@@ -259,6 +285,7 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
   const [feedRefreshing, setFeedRefreshing] = useState(false);
   const [threadVersion, setThreadVersion] = useState(0);
   const [rightPanel, setRightPanel] = useState(liveId ? "chat" : "feed");
+  const [featuredStreamId, setFeaturedStreamId] = useState(null);
   const [chatRefreshVersion, setChatRefreshVersion] = useState(0);
   const [streamFullscreen, setStreamFullscreen] = useState(false);
   const [panelWidths, setPanelWidths] = useState({});
@@ -268,7 +295,6 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
   const dragRef = useRef(null);
   const feedRef = useRef(null);
   const feedScrollRef = useRef(null);
-  const refreshTimer = useRef(null);
   const mainRef = useRef(null);
   useEffect(() => {
     let active = true;
@@ -283,20 +309,30 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
     };
     getFavoriteHomies(true).then((list) => {
       if (active) setFavoriteCreators(Array.isArray(list) ? list : []);
-    });
+    }).finally(() => { if (active) setHomiesLoading(false); });
     window.addEventListener(STREAM_FAVORITES_CHANGED, updateFavorites);
     return () => {
       active = false;
       window.removeEventListener(STREAM_FAVORITES_CHANGED, updateFavorites);
     };
   }, []);
+  const creatorIds = useMemo(() => favoriteCreators.filter((stream) => ["twitch", "kick"].includes(stream.platform) && /^creator-[a-f0-9]{24}$/i.test(stream.id || "")).map((stream) => stream.id.slice(8)).sort().join(","), [favoriteCreators]);
+  const sortedFavoriteCreators = useMemo(() => [...favoriteCreators].sort((a, b) =>
+    Number(creatorStatuses[b.id?.slice(8)]?.status === "live") - Number(creatorStatuses[a.id?.slice(8)]?.status === "live")
+  ), [favoriteCreators, creatorStatuses]);
+  useEffect(() => {
+    if (!creatorIds) { setCreatorStatuses({}); return; }
+    let active = true;
+    const load = () => axios.get("/creators/status", { params: { ids: creatorIds } }).then(({ data }) => { if (active) setCreatorStatuses(data || {}); }).catch(() => { if (active) setCreatorStatuses(Object.fromEntries(creatorIds.split(",").map((id) => [id, { status: "unavailable" }] ))); });
+    load(); const timer = setInterval(load, 60000);
+    return () => { active = false; clearInterval(timer); };
+  }, [creatorIds]);
   useEffect(() => {
     const syncFullscreen = () => setStreamFullscreen(document.fullscreenElement === hubRef.current);
     document.addEventListener("fullscreenchange", syncFullscreen);
     return () => document.removeEventListener("fullscreenchange", syncFullscreen);
   }, []);
   useEffect(() => { if (!liveId && document.fullscreenElement === hubRef.current) document.exitFullscreen().catch(() => {}); }, [liveId]);
-  useEffect(() => () => clearTimeout(refreshTimer.current), []);
   useEffect(() => { setRightPanel(liveId ? "chat" : "feed"); }, [liveId]);
   useEffect(() => { mainRef.current?.scrollTo({ top: 0, behavior: "auto" }); }, [location.pathname]);
   useEffect(() => {
@@ -447,43 +483,39 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([
-      axios.get("/community/posts"),
-      axios.get("/community/reviews"),
-    ])
-      .then(([postsRes, reviewsRes]) => {
+    let completed = 0;
+    let failures = 0;
+    setFeedError("");
+
+    const loadFeedPart = (url, apply) => {
+      axios.get(url, { params: { compact: 1 } }).then(({ data }) => {
+        if (!Array.isArray(data)) throw new Error("Invalid community feed response");
+        if (active) apply(data);
+      }).catch((error) => {
+        if (active) {
+          failures += 1;
+          console.error(`Failed to load ${url}:`, error);
+        }
+      }).finally(() => {
         if (!active) return;
-        if (postsRes.status === "fulfilled" && Array.isArray(postsRes.value.data)) {
-          setBackendPosts(postsRes.value.data);
+        completed += 1;
+        if (completed === 2) {
+          setFeedLoading(false);
+          setFeedRefreshing(false);
+          if (failures) setFeedError(failures === 2 ? "Could not load the feed. Please try refreshing." : "Some feed items could not be loaded. Please try refreshing.");
         }
-        if (reviewsRes.status === "fulfilled" && Array.isArray(reviewsRes.value.data)) {
-          const reviews = reviewsRes.value.data;
-          const mapped = reviews.map((r) => ({
-            id: `review-${r._id}`,
-            dbId: r._id,
-            _id: r._id,
-            communityGameId: String(r.steam_appid),
-            gameName: r.gameName || `Game ${r.steam_appid}`,
-            author: r.user?.username ? `@${r.user.username}` : (r.user?.name || "Player"),
-            authorId: r.user?._id,
-            authorPic: r.user?.profilePic,
-            rating: r.rating,
-            isReview: true,
-            title: `Player Review: ${r.rating} / 5 Stars`,
-            body: r.comment || `Rated ${r.rating} out of 5 stars.`,
-            createdAt: r.createdAt,
-            score: r.score != null ? r.score : ((r.likesCount || 0) - (r.dislikesCount || 0)),
-            likesCount: r.likesCount != null ? r.likesCount : (Array.isArray(r.likes) ? r.likes.length : (typeof r.likes === "number" ? r.likes : 0)),
-            dislikesCount: r.dislikesCount != null ? r.dislikesCount : (Array.isArray(r.dislikes) ? r.dislikes.length : (typeof r.dislikes === "number" ? r.dislikes : 0)),
-            vote: r.vote || 0,
-            comments: [],
-          }));
-          setBackendReviews(mapped);
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load community feed:", err);
       });
+    };
+    const imageUrl = (path) => path ? `${axios.defaults.baseURL.replace(/\/$/, "")}${path}` : null;
+    loadFeedPart("/community/posts", (posts) => setBackendPosts(posts.map((post) => ({
+      ...post,
+      authorAvatar: imageUrl(post.authorAvatarPath) || post.authorAvatar,
+      media: imageUrl(post.mediaPath) || post.media,
+    }))));
+    loadFeedPart("/community/reviews", (reviews) => setBackendReviews(reviews.map((review) => {
+      const post = toCommunityReview(review);
+      return post ? { ...post, authorAvatar: imageUrl(review.user?.avatarPath) } : null;
+    }).filter(Boolean)));
 
     return () => {
       active = false;
@@ -546,43 +578,17 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
       });
     };
 
-    const handleNewReviewEvent = (event) => {
-      const r = event.detail;
-      if (!r) return;
-      setBackendReviews((prev) => {
-        const rId = String(r._id || r.id);
-        if (prev.some((item) => String(item.dbId || item._id || item.id).replace(/^review-/, "") === rId)) return prev;
-        const mapped = {
-          id: `review-${r._id}`,
-          dbId: r._id,
-          _id: r._id,
-          communityGameId: String(r.steam_appid),
-          gameName: r.gameName || `Game ${r.steam_appid}`,
-          author: r.user?.username ? `@${r.user.username}` : (r.user?.name || "Player"),
-          authorId: r.user?._id,
-          authorPic: r.user?.profilePic,
-          rating: r.rating,
-          isReview: true,
-          title: `Player Review: ${r.rating} / 5 Stars`,
-          body: r.comment || `Rated ${r.rating} out of 5 stars.`,
-          createdAt: r.createdAt,
-          score: r.score != null ? r.score : 0,
-          likesCount: r.likesCount != null ? r.likesCount : 0,
-          dislikesCount: r.dislikesCount != null ? r.dislikesCount : 0,
-          vote: 0,
-          comments: [],
-        };
-        return [mapped, ...prev];
-      });
+    const handleReviewChange = (event) => {
+      setBackendReviews((prev) => applyCommunityReviewChange(prev, event.detail));
     };
 
     window.addEventListener(COMMUNITY_VOTE_EVENT, handleVoteEvent);
     window.addEventListener(COMMUNITY_POST_EVENT, handleNewPostEvent);
-    window.addEventListener(COMMUNITY_REVIEW_EVENT, handleNewReviewEvent);
+    window.addEventListener(COMMUNITY_REVIEW_EVENT, handleReviewChange);
     return () => {
       window.removeEventListener(COMMUNITY_VOTE_EVENT, handleVoteEvent);
       window.removeEventListener(COMMUNITY_POST_EVENT, handleNewPostEvent);
-      window.removeEventListener(COMMUNITY_REVIEW_EVENT, handleNewReviewEvent);
+      window.removeEventListener(COMMUNITY_REVIEW_EVENT, handleReviewChange);
     };
   }, []);
 
@@ -591,14 +597,15 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
     const seen = new Set();
     const result = [];
     for (const post of combined) {
+      if (post.demo) continue;
       const key = `${post.communityGameId}:${post.id || post._id}`;
       if (!seen.has(key)) {
         seen.add(key);
         result.push(post);
       }
     }
-    return result.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }, [backendPosts, backendReviews, posts]);
+    return result.sort((a, b) => (feedSort === "popular" ? (Number(b.score ?? b.likesCount) || 0) - (Number(a.score ?? a.likesCount) || 0) : 0) || new Date(b.createdAt) - new Date(a.createdAt));
+  }, [backendPosts, backendReviews, posts, feedSort]);
 
   const handleVote = async (post, voteValue) => {
     const isReview = post.isReview || String(post.id || "").startsWith("review-");
@@ -765,20 +772,10 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
     }
   };
   const refreshFeed = () => {
-    clearTimeout(refreshTimer.current);
-    setFeedRefreshing(true); setPostError("");
-    refreshTimer.current = setTimeout(() => {
-      setPosts((previous) => {
-        const shuffled = readPosts();
-        for (let i = shuffled.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-        }
-        if (shuffled.length > 1 && shuffled.length === previous.length && shuffled.every((post, index) => post.id === previous[index].id && post.communityGameId === previous[index].communityGameId)) shuffled.push(shuffled.shift());
-        return shuffled;
-      });
-      setFeedRefreshing(false);
-    }, 450);
+    setFeedRefreshing(true);
+    setPostError("");
+    setPosts(readPosts());
+    setThreadVersion((version) => version + 1);
     const feed = feedRef.current;
     feedScrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
     const page = feed?.closest(".community-page");
@@ -798,7 +795,7 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
     setRightPanel("chat");
     await hubRef.current.requestFullscreen();
   };
-  const chatStreamId = liveId || creatorSnapshots.find((creator) => creator.id === "ishowspeed-youtube")?.id || streams[0]?.id;
+  const chatStreamId = liveId || (explorer ? featuredStreamId : null);
   const resizePanel = (side, width) => {
     const hub = hubRef.current;
     if (!hub || !gamesRef.current || !feedRef.current) return;
@@ -816,26 +813,26 @@ export default function CommunityFeedHome({ initialCommunity, postId, liveId, ex
     onLostPointerCapture={() => { dragRef.current = null; setDraggingDivider(null); }}
     onKeyDown={(event) => { if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return; event.preventDefault(); const panel = side === "left" ? gamesRef.current : feedRef.current; const direction = event.key === "ArrowRight" ? 1 : -1; resizePanel(side, panel.getBoundingClientRect().width + direction * (side === "left" ? 1 : -1) * (event.shiftKey ? 40 : 10)); }} />;
   return <div className={`community-hub${draggingDivider ? " is-resizing" : ""}`} ref={hubRef} style={{ ...(panelWidths.left != null ? { "--community-left-width": `${panelWidths.left}px` } : {}), ...(panelWidths.right != null ? { "--community-feed-width": `${panelWidths.right}px` } : {}) }}>
-    <aside ref={gamesRef} className="community-game-sidebar" aria-label="My communities and homies"><CommunitySearch /><div className="community-sidebar-sections"><section className="community-sidebar-section" aria-labelledby="community-games-heading"><div className="community-sidebar-heading"><h2 id="community-games-heading" className="community-games-heading">My Communities</h2><button type="button" className="community-sidebar-heading-button" aria-label="My Communities options" title="My Communities options"><ArrowUpRight size={15} aria-hidden="true" /></button></div><div className="community-game-list">{loading ? <div className="community-side-loading"><LoadingIndicator label="Loading your games" small /></div> : <>{error && <p className="community-side-message" role="alert">{error}</p>}{games.length ? games.map((game) => { const id = idOf(game); const item = activity[id] || {}; const launched = (item.launched || 0) > (item.opened || 0); const time = launched ? item.launched : item.opened; const statusText = game.isInstalled ? "Installed" : game.inLibrary ? "In your library" : game.isFavorite ? "In your wishlist" : game.isVisited ? "Recently visited" : game.demo ? "Demo community" : "Community"; return selectedGame === id ? <ExpandedGame key={id} game={game} activity={item} inLibrary={Boolean(game.inLibrary || library.some((entry) => idOf(entry) === id))} onSelect={() => changeGame(id)} /> : <button type="button" key={id} className="community-game-filter" onClick={() => changeGame(id)} aria-pressed="false"><GameAvatar game={game} /><span><strong>{gameNameFor(game)}</strong><small>{time ? `${launched ? "Launched" : "Opened"} · ${relativeTime(time)}` : statusText}</small></span></button>; }) : <p className="community-side-message">Your library, wishlist, and visited games will appear here.</p>}</>}</div></section><section className="community-sidebar-section community-homies-section" aria-labelledby="community-homies-heading"><div className="community-sidebar-heading"><h2 id="community-homies-heading" className="community-games-heading">My Homies</h2><button type="button" className="community-sidebar-heading-button" aria-label="My Homies options" title="My Homies options"><ArrowUpRight size={15} aria-hidden="true" /></button></div><div className="community-homies-list">{favoriteCreators.length ? favoriteCreators.map((stream) => <HomieRow key={getStreamFavoriteKey(stream)} stream={stream} active={liveId === stream.id || !!liveId && getStreamFavoriteKey([...streams, ...creatorSnapshots].find((item) => item.id === liveId) || {}) === getStreamFavoriteKey(stream)} />) : <p className="community-side-message">Favorite a streamer to see them here.</p>}</div></section></div></aside>
+    <aside ref={gamesRef} className="community-game-sidebar" aria-label="My communities and homies"><CommunitySearch /><div className={`community-sidebar-sections${!communitiesExpanded || !homiesExpanded ? " has-collapsed" : ""}`}><section className={`community-sidebar-section${communitiesExpanded ? "" : " is-collapsed"}`} aria-labelledby="community-games-heading"><div className="community-sidebar-heading"><h2 id="community-games-heading" className="community-games-heading">My Communities</h2><button type="button" className="community-sidebar-heading-button" aria-label={`${communitiesExpanded ? "Collapse" : "Expand"} My Communities`} aria-expanded={communitiesExpanded} aria-controls="community-games-list" onClick={() => setCommunitiesExpanded((expanded) => !expanded)}><ChevronDown size={16} className={communitiesExpanded ? "" : "is-collapsed"} aria-hidden="true" /></button></div><div id="community-games-list" className="community-game-list" hidden={!communitiesExpanded}>{loading ? <SidebarSkeleton /> : <>{error && <p className="community-side-message" role="alert">{error}</p>}{games.length ? games.map((game) => { const id = idOf(game); const item = activity[id] || {}; const launched = (item.launched || 0) > (item.opened || 0); const time = launched ? item.launched : item.opened; const statusText = game.isInstalled ? "Installed" : game.inLibrary ? "In your library" : game.isFavorite ? "In your wishlist" : game.isVisited ? "Recently visited" : game.demo ? "Demo community" : "Community"; return selectedGame === id ? <ExpandedGame key={id} game={game} activity={item} inLibrary={Boolean(game.inLibrary || library.some((entry) => idOf(entry) === id))} onSelect={() => changeGame(id)} /> : <button type="button" key={id} className="community-game-filter" onClick={() => changeGame(id)} aria-pressed="false"><GameAvatar game={game} /><span><strong>{gameNameFor(game)}</strong><small>{time ? `${launched ? "Launched" : "Opened"} · ${relativeTime(time)}` : statusText}</small></span></button>; }) : <p className="community-side-message">Your library, wishlist, and visited games will appear here.</p>}</>}</div></section><section className={`community-sidebar-section community-homies-section${homiesExpanded ? "" : " is-collapsed"}`} aria-labelledby="community-homies-heading"><div className="community-sidebar-heading"><h2 id="community-homies-heading" className="community-games-heading">My Homies</h2><button type="button" className="community-sidebar-heading-button" aria-label={`${homiesExpanded ? "Collapse" : "Expand"} My Homies`} aria-expanded={homiesExpanded} aria-controls="community-homies-list" onClick={() => setHomiesExpanded((expanded) => !expanded)}><ChevronDown size={16} className={homiesExpanded ? "" : "is-collapsed"} aria-hidden="true" /></button></div><div id="community-homies-list" className="community-homies-list" hidden={!homiesExpanded}>{homiesLoading ? <SidebarSkeleton /> : sortedFavoriteCreators.length ? sortedFavoriteCreators.map((stream) => <HomieRow key={getStreamFavoriteKey(stream)} stream={stream} details={creatorStatuses[stream.id?.slice(8)]} active={liveId === stream.id || !!liveId && getStreamFavoriteKey([...streams, ...creatorSnapshots].find((item) => item.id === liveId) || {}) === getStreamFavoriteKey(stream)} />) : <p className="community-side-message">Favorite a streamer to see them here.</p>}</div></section></div></aside>
     {divider("left", "Resize My Communities and live streams")}
     <main className="community-main-view" ref={mainRef} aria-label="Community content">
       <div className={`community-main-content community-main-content--home${liveId ? " community-main-content--live" : ""}`}>
-        {liveId ? <LiveStreamPage streamId={liveId} embedded onToggleFullscreen={toggleStreamFullscreen} isFullscreen={streamFullscreen} /> : explorer ? explorer : postId && initialCommunity ? <CommunityPostPage gameId={initialCommunity} selectedPostId={postId} embedded refreshToken={threadVersion} onPostsChanged={onPostCreated} /> : selected ? <CommunityThread key={selectedGame} routeName={selectedGame} initialGame={selected} embedded composer={<CommunityComposer key={selectedGame} user={user} games={composerGames} fixedGame={selectedGame} Picker={CommunityPicker} onCreated={onPostCreated} />} refreshToken={threadVersion} onPostsChanged={onPostCreated} onBack={() => { changeGame("all"); refreshFeed(); }} /> : initialCommunity && selectedGame !== "all" ? <div className="community-state" role={linkedError ? "alert" : undefined}>{linkedError || <LoadingIndicator label="Loading community" />}</div> : null}
+        {liveId ? <LiveStreamPage streamId={liveId} embedded onToggleFullscreen={toggleStreamFullscreen} isFullscreen={streamFullscreen} /> : explorer ? cloneElement(explorer, { onFeaturedStreamChange: setFeaturedStreamId }) : postId && initialCommunity ? <CommunityPostPage gameId={initialCommunity} selectedPostId={postId} embedded refreshToken={threadVersion} onPostsChanged={onPostCreated} /> : selected ? <CommunityThread key={selectedGame} routeName={selectedGame} initialGame={selected} embedded composer={<CommunityComposer key={selectedGame} user={user} games={composerGames} fixedGame={selectedGame} Picker={CommunityPicker} onCreated={onPostCreated} />} refreshToken={threadVersion} onPostsChanged={onPostCreated} onBack={() => { changeGame("all"); refreshFeed(); }} /> : initialCommunity && selectedGame !== "all" ? <div className="community-state" role={linkedError ? "alert" : undefined}>{linkedError || <LoadingIndicator label="Loading community" />}</div> : null}
       </div>
     </main>
     {divider("right", "Resize live streams and feed")}
     <aside className="community-hub-main" ref={feedRef} aria-label="Community feed">
       <div className="community-fullscreen-chat-label">Live chat</div>
-      {chatStreamId && <div className="community-panel-toolbar"><div className="community-panel-switch" role="group" aria-label="Right panel"><button type="button" className={rightPanel === "feed" ? "is-active" : ""} aria-pressed={rightPanel === "feed"} onClick={() => { if (rightPanel === "feed") refreshFeed(); else setRightPanel("feed"); }}>Feed</button><button type="button" className={rightPanel === "chat" ? "is-active" : ""} aria-pressed={rightPanel === "chat"} onClick={() => { if (rightPanel === "chat") setChatRefreshVersion((version) => version + 1); else setRightPanel("chat"); }}>Live chat</button></div><button type="button" className="community-panel-refresh" aria-label={rightPanel === "feed" ? "Refresh feed" : "Refresh live chat"} title={rightPanel === "feed" ? "Refresh feed" : "Refresh live chat"} onClick={() => { if (rightPanel === "feed") refreshFeed(); else setChatRefreshVersion((version) => version + 1); }}><RefreshCw size={16} aria-hidden="true" /></button></div>}
-      {chatStreamId && <div className="community-stream-chat" hidden={rightPanel !== "chat"}><LiveChat key={`${chatStreamId}-${chatRefreshVersion}`} streamId={chatStreamId} showHeading={false} /></div>}
-      <div className="community-feed-scroll" ref={feedScrollRef} role="region" aria-label="Feed posts" tabIndex={0} hidden={!!chatStreamId && rightPanel !== "feed"}>
+      <div className="community-panel-toolbar"><div className="community-panel-switch" role="group" aria-label="Right panel"><button type="button" className={rightPanel === "feed" ? "is-active" : ""} aria-pressed={rightPanel === "feed"} onClick={() => { if (rightPanel === "feed") refreshFeed(); else setRightPanel("feed"); }}>Feed</button><button type="button" className={rightPanel === "chat" ? "is-active" : ""} aria-pressed={rightPanel === "chat"} onClick={() => { if (rightPanel === "chat") setChatRefreshVersion((version) => version + 1); else setRightPanel("chat"); }}>Live chat</button></div><button type="button" className={`community-panel-refresh${feedRefreshing && rightPanel === "feed" ? " is-refreshing" : ""}`} aria-busy={rightPanel === "feed" && feedRefreshing} aria-label={rightPanel === "feed" ? "Refresh feed" : "Refresh live chat"} title={rightPanel === "feed" ? "Refresh feed" : "Refresh live chat"} onClick={() => { if (rightPanel === "feed") refreshFeed(); else setChatRefreshVersion((version) => version + 1); }}><RefreshCw size={16} aria-hidden="true" /></button></div>
+      <div className="community-stream-chat" hidden={rightPanel !== "chat"}>{chatStreamId ? <LiveChat key={`${chatStreamId}-${chatRefreshVersion}`} streamId={chatStreamId} showHeading={false} /> : <div className="live-chat-empty"><p>Live chat is available when a creator is live.</p></div>}</div>
+      <div className="community-feed-scroll" ref={feedScrollRef} role="region" aria-label="Feed posts" tabIndex={0} hidden={rightPanel !== "feed"}>
       {postError && <p className="community-error" role="alert">{postError}</p>}
-      {visiblePosts.length ? <div className="community-hub-posts">{visiblePosts.map((post) => { const id = post.communityGameId; const game = gameMap.get(id) || { steam_appid: id, name: post.gameName || `Game ${id}` }; return <CommunityPost key={`${id}-${post.id || post._id}`} game={game} post={post} clickable onComment={(postId, body) => handleComment(post, body)} onVote={(postId, vote) => handleVote(post, vote)} />; })}</div> : <div className="community-hub-empty"><MessageCircle size={25} /><h3>No posts here yet</h3><p>Explore a game community to start a discussion.</p><Link to="/community/home">Explore games <ArrowUpRight size={15} /></Link></div>}
+      {feedError && <p className="community-error" role="alert">{feedError}</p>}
+      {visiblePosts.length ? <div className="community-hub-posts">{visiblePosts.map((post) => { const id = post.communityGameId; const game = gameMap.get(id) || { steam_appid: id, name: post.gameName || `Game ${id}` }; return <CommunityPost key={`${id}-${post.id || post._id}`} game={game} post={post} clickable onComment={(postId, body) => handleComment(post, body)} onVote={(postId, vote) => handleVote(post, vote)} />; })}</div> : feedLoading ? <FeedSkeleton /> : !feedError && <div className="community-hub-empty"><MessageCircle size={25} /><h3>No posts here yet</h3><p>Explore a game community to start a discussion.</p><Link to="/community/home">Explore games <ArrowUpRight size={15} /></Link></div>}
       </div>
-      <div className="community-feed-composer-dock" hidden={!!chatStreamId && rightPanel !== "feed"}>
+      <div className="community-feed-composer-dock" hidden={rightPanel !== "feed"}>
         <CommunityComposer user={user} games={composerGames} Picker={CommunityPicker} onCreated={onPostCreated} />
       </div>
-      {feedRefreshing && rightPanel === "feed" && <div className="community-feed-refresh-overlay"><LoadingIndicator label="Refreshing feed" /></div>}
     </aside>
   </div>;
 }

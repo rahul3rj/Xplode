@@ -1,6 +1,7 @@
 import { createElement, useRef, useState } from "react";
 import { Image, Link as LinkIcon, X } from "lucide-react";
 import axios from "../utils/axios";
+import { DEFAULT_PROFILE_AVATAR, profileImageSrc } from "../utils/profileArtwork";
 
 export default function CommunityComposer({ user, games, fixedGame, Picker, onCreated }) {
   const [title, setTitle] = useState("");
@@ -111,11 +112,7 @@ export default function CommunityComposer({ user, games, fixedGame, Picker, onCr
     }
   };
 
-  const avatarSrc = user?.profilePic?.data
-    ? `data:${user.profilePic.contentType || "image/jpeg"};base64,${user.profilePic.data}`
-    : typeof user?.profilePic === "string"
-    ? user.profilePic
-    : "/defaultprofile.jpg";
+  const avatarSrc = profileImageSrc(user?.profilePic);
 
   return (
     <>
@@ -126,8 +123,9 @@ export default function CommunityComposer({ user, games, fixedGame, Picker, onCr
             src={avatarSrc}
             alt=""
             onError={(event) => {
-              event.currentTarget.onerror = null;
-              event.currentTarget.src = "/defaultprofile.jpg";
+              if (event.currentTarget.getAttribute("src") !== DEFAULT_PROFILE_AVATAR) {
+                event.currentTarget.src = DEFAULT_PROFILE_AVATAR;
+              }
             }}
           />
           <div className="community-compose-field">

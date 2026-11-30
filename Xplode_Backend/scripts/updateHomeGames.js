@@ -1,5 +1,6 @@
 const HomeGame = require("../models/HomeGames");
 const axios = require("axios");
+const { steamDisplayFields } = require("../services/steamGameDetails");
 
 const steamAppids = {
   sliders: [
@@ -194,9 +195,13 @@ async function updateGamesInDB() {
           description:
             gameDetails.short_description || "No description available",
           release_date: gameDetails.release_date?.date || "Unknown",
+          release_coming_soon: !!gameDetails.release_date?.coming_soon,
           price: gameDetails.price_overview?.final_formatted || "Free",
+          ...steamDisplayFields(gameDetails),
+          steam_details_checked_at: new Date(),
           platforms: gameDetails.platforms || {},
           genres: gameDetails.genres?.map((g) => g.description) || ["No genre"],
+          categories: gameDetails.categories || [],
           header_image: gameDetails.header_image || "/default-game-cover.jpg",
           background: gameDetails.background || "/default-game-cover.jpg",
           background_raw:

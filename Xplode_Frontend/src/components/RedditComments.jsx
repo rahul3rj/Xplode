@@ -11,6 +11,8 @@ import {
   Flame,
   Clock,
   Sparkles,
+  Minus,
+  Plus,
 } from "lucide-react";
 import axios from "../utils/axios";
 import { getCurrentUserId } from "../utils/streamFavorites";
@@ -534,8 +536,9 @@ function RedditCommentNode({
             className="reddit-collapse-pill"
             onClick={() => onToggleCollapse(String(comment._id))}
             aria-label={isCollapsed ? "Expand thread" : "Collapse thread"}
+            aria-expanded={!isCollapsed}
           >
-            {isCollapsed ? "[+]" : "[-]"}
+            {isCollapsed ? <Plus size={13} /> : <Minus size={13} />}
           </button>
 
           <div className="reddit-comment-avatar">
@@ -585,6 +588,7 @@ function RedditCommentNode({
                   type="button"
                   className={`reddit-vote-btn up ${comment.vote === 1 ? "active" : ""}`}
                   aria-label="Upvote comment"
+                  aria-pressed={comment.vote === 1}
                   onClick={(e) => {
                     e.stopPropagation();
                     onVote(comment, comment.vote === 1 ? 0 : 1);
@@ -601,6 +605,7 @@ function RedditCommentNode({
                   type="button"
                   className={`reddit-vote-btn down ${comment.vote === -1 ? "active" : ""}`}
                   aria-label="Downvote comment"
+                  aria-pressed={comment.vote === -1}
                   onClick={(e) => {
                     e.stopPropagation();
                     onVote(comment, comment.vote === -1 ? 0 : -1);

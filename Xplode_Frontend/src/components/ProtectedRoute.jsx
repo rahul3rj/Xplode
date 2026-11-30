@@ -1,9 +1,11 @@
-import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom';
+import { useAuthToken } from '../utils/auth';
 
 const ProtectedRoute = ({ children }) => {
-  const token = localStorage.getItem('token');
-  return token ? children : <Navigate to="/login" />;
+  const token = useAuthToken();
+  const location = useLocation();
+  const context = useOutletContext();
+  return token ? (children || <Outlet context={context} />) : <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
 };
 
 export default ProtectedRoute

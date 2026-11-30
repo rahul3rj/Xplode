@@ -3,24 +3,75 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bell, Heart, Search, X } from "lucide-react";
 import Notification from "./Notification";
 import LoadingIndicator from "./LoadingIndicator";
+import SearchThumbnail from "./SearchThumbnail";
 import { useSearch } from "../lib/SearchContext";
 import { useSocket } from "../contexts/SocketContext";
 import axios from "../utils/axios";
+import { profileImageSrc } from "../utils/profileArtwork";
+import { usePreferences } from "../utils/preferences";
+import { useAuthToken } from "../utils/auth";
 import "../pages/store.css";
 
 export default function StoreChrome({ user }) {
+  const token = useAuthToken();
+  const { notifyCreators, notifyMessages } = usePreferences();
   const { query, setQuery, filteredGames, isLoading } = useSearch();
-  const { unreadConversationsCount } = useSocket() || {};
+  const { unreadConversationsCount, socket } = useSocket() || {};
   const [showNotifications, setShowNotifications] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [headerHidden, setHeaderHidden] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationLoading, setNotificationLoading] = useState(true);
+  const [notificationError, setNotificationError] = useState("");
+  const notificationRequest = useRef(0);
   const searchRef = useRef(null);
   const notificationRef = useRef(null);
   const headerRef = useRef(null);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const keepHeaderVisible = pathname === "/community" || pathname.startsWith("/community/") || pathname === "/settings" || pathname.startsWith("/settings/");
+  const keepHeaderVisible = pathname === "/chat" || pathname.startsWith("/chat/") || pathname === "/community" || pathname.startsWith("/community/") || pathname === "/settings" || pathname.startsWith("/settings/");
+  useEffect(() => {
+    if (!token) {
+      setNotifications([]);
+      setUnreadCount(0);
+      setNotificationLoading(false);
+      setNotificationError("");
+      return;
+    }
+    let active = true;
+    const load = async () => {
+      const request = ++notificationRequest.current;
+      try {
+        const types = [notifyCreators && "creator_live", notifyMessages && "chat_message", "voice_call"].filter(Boolean).join(",");
+        const { data } = await axios.get("/notifications", { params: { types } });
+        if (!active || request !== notificationRequest.current) return;
+        setNotifications(Array.isArray(data.items) ? data.items : []);
+        setUnreadCount(Number.isFinite(data.unreadCount) ? data.unreadCount : 0);
+        setNotificationError("");
+      } catch {
+        if (active && request === notificationRequest.current) setNotificationError("Notifications are unavailable right now.");
+      } finally {
+        if (active && request === notificationRequest.current) setNotificationLoading(false);
+      }
+    };
+    load();
+    const interval = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 45000);
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    socket?.on("notification:new", load);
+    return () => { active = false; window.clearInterval(interval); document.removeEventListener("visibilitychange", onVisible); socket?.off("notification:new", load); };
+  }, [notifyCreators, notifyMessages, socket, token]);
+
+  const markNotificationRead = async (id) => {
+    try {
+      const { data } = await axios.post(`/notifications/${encodeURIComponent(id)}/read`);
+      notificationRequest.current += 1;
+      setNotifications((current) => current.map((item) => item._id === id ? { ...item, readAt: data.item.readAt } : item));
+      setUnreadCount((count) => Math.max(0, count - 1));
+    } catch { setNotificationError("Could not mark the notification as read."); }
+  };
   useEffect(() => {
     const onOutsideClick = (event) => {
       if (!searchRef.current?.contains(event.target)) setSearchFocused(false);
@@ -65,7 +116,7 @@ export default function StoreChrome({ user }) {
     <header ref={headerRef} className={`store-header${headerHidden && !keepHeaderVisible ? " store-header--hidden" : ""}${isScrolled && !keepHeaderVisible ? " store-header--scrolled" : ""}`}>
       <Link to="/store" className="store-brand" aria-label="Xplode store"><img src="/New%20Assets/LOGO.svg" alt="Xplode" /></Link>
       <div className="store-search" ref={searchRef}>
-        <form className="store-search-form" onSubmit={(event) => { event.preventDefault(); if (query.trim()) { setSearchFocused(false); navigate(`/search?q=${encodeURIComponent(query.trim())}`); } }}>
+        <form className="store-search-form" onSubmit={(event) => { event.preventDefault(); if (query.trim()) { setSearchFocused(false); navigate(`/store/search?q=${encodeURIComponent(query.trim())}`); } }}>
           <Search className="store-search-icon" size={16} aria-hidden="true" />
           <input aria-label="Search games" value={query} onChange={(event) => setQuery(event.target.value)} onFocus={() => setSearchFocused(true)} onKeyDown={(event) => { if (event.key === "Escape") setSearchFocused(false); }} placeholder="Search games" />
           {query && <button className="store-search-clear" type="button" onClick={() => setQuery("")} aria-label="Clear search"><X size={15} /></button>}
@@ -74,17 +125,13 @@ export default function StoreChrome({ user }) {
           {isLoading ? <div className="store-search-loading"><LoadingIndicator label="Searching games" small /></div> : filteredGames.length ? filteredGames.slice(0, 8).map((game, index) => (
             <Link
               key={game.appid || game.steam_appid || index}
-              to={`/game/${game.appid || game.steam_appid}`}
+              to={`/store/game/${game.appid || game.steam_appid}`}
               onClick={() => {
                 setSearchFocused(false);
-                if (game.isRaw) {
-                  axios.post(`/games/import/${game.appid || game.steam_appid}`).catch(() => {});
-                }
               }}
             >
-              {game.header_image && <img src={game.header_image} alt="" onError={(e) => { e.currentTarget.src = "/default.png"; }} />}
+              <SearchThumbnail game={game} />
               <span>{game.name}</span>
-              {game.isRaw && <span style={{ marginLeft: "auto", fontSize: "10px", padding: "2px 6px", borderRadius: "4px", background: "rgba(166, 65, 255, 0.2)", color: "#c084fc", fontWeight: "600" }}>Steam</span>}
             </Link>
           )) : <p>No games found</p>}
         </div>}
@@ -92,18 +139,11 @@ export default function StoreChrome({ user }) {
       <div className="store-header-actions">
         <Link className="store-download" to="/launcher"><img src="/New%20Assets/LOGO%20Download.svg" alt="" /> <span>Download</span></Link>
         <Link className="store-round-button" to="/library?filter=wishlist" aria-label="Wishlist"><Heart fill="currentColor" strokeWidth={2.5} /></Link>
-        <div className="store-notification-wrap" ref={notificationRef}>
-          <button className="store-round-button store-notification" style={{ position: "relative" }} onClick={() => setShowNotifications(!showNotifications)} aria-label="Notifications" aria-expanded={showNotifications}>
-            <Bell fill="currentColor" strokeWidth={2.5} />
-            {!!unreadConversationsCount && (
-              <span style={{ position: "absolute", top: "-4px", right: "-4px", minWidth: "18px", height: "18px", padding: "0 4px", background: "linear-gradient(135deg, #ef4444, #ec4899)", color: "#fff", fontSize: "10px", fontWeight: "bold", borderRadius: "999px", display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #000" }}>
-                {unreadConversationsCount > 9 ? "9+" : unreadConversationsCount}
-              </span>
-            )}
-          </button>
-          {showNotifications && <Notification onClose={() => setShowNotifications(false)} />}
-        </div>
-        <Link to="/profile" className="store-avatar" aria-label="Profile"><img src={user?.profilePic || "/defaultprofile.jpg"} alt="" /></Link>
+        {token ? <div className="store-notification-wrap" ref={notificationRef}>
+          <button className={`store-round-button store-notification${unreadCount > 0 || (notifyMessages && unreadConversationsCount > 0) ? " has-unread" : ""}`} onClick={() => setShowNotifications(!showNotifications)} aria-label={unreadCount > 0 || (notifyMessages && unreadConversationsCount > 0) ? "Notifications, unread items" : "Notifications"} aria-expanded={showNotifications}><Bell fill="currentColor" strokeWidth={2.5} /></button>
+          {showNotifications && <Notification items={notifications} loading={notificationLoading} error={notificationError} onRead={markNotificationRead} onClose={() => setShowNotifications(false)} />}
+        </div> : <Link className="store-round-button" to="/login" aria-label="Log in to see notifications"><Bell fill="currentColor" strokeWidth={2.5} /></Link>}
+        {token ? <Link to="/profile" className="store-avatar" aria-label="Profile"><img src={profileImageSrc(user?.profilePic)} alt="" /></Link> : <Link to="/login" className="store-login">Log in</Link>}
       </div>
     </header>
   </>;

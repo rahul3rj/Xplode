@@ -21,6 +21,8 @@ const conversationSchema = mongoose.Schema(
       type: String,
       default: null,
     },
+    admins: [{ type: mongoose.Schema.Types.ObjectId, ref: "user" }],
+    groupIcon: { data: Buffer, contentType: String },
   },
   { timestamps: true }
 );

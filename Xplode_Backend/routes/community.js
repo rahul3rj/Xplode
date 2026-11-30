@@ -2,12 +2,13 @@ const express = require("express");
 const router = express.Router();
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
+const sharp = require("sharp");
 const CommunityGame = require("../models/CommunityGames");
 const SearchGames = require("../models/SearchGames");
 const GameComment = require("../models/GameComment");
 const CommunityPost = require("../models/CommunityPost");
 const CommunityComment = require("../models/CommunityComment");
-const User = require("../models/user");
+const { userModel: User } = require("../models/user");
 const verifyToken = require("../middlewares/verifyToken");
 
 // ✅ Helper to format user profile picture
@@ -33,10 +34,78 @@ const getUserIdFromAuth = (req) => {
   }
 };
 
+// Load large feed images separately so text and votes can render first.
+const avatarRequests = new Map();
+router.get("/feed/avatar/:userId", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.userId)) return res.sendStatus(404);
+  try {
+    const userId = req.params.userId;
+    let pending = avatarRequests.get(userId);
+    if (!pending) {
+      pending = (async () => {
+        const cached = await User.findById(userId).select("profilePicThumbnail");
+        if (!cached) return null;
+        if (cached.profilePicThumbnail?.data) return cached.profilePicThumbnail;
+
+        const user = await User.findById(userId).select("profilePic updatedAt");
+        const original = user?.profilePic;
+        if (!original?.data || !/^image\/[a-z0-9.+-]+$/i.test(original.contentType || "")) return null;
+        let thumbnail;
+        try {
+          thumbnail = { data: await sharp(original.data).rotate().resize(128, 128, { fit: "cover" }).webp({ quality: 80 }).toBuffer(), contentType: "image/webp" };
+        } catch {
+          return { data: original.data, contentType: original.contentType };
+        }
+        const result = await User.updateOne(
+          { _id: user._id, updatedAt: user.updatedAt ?? null },
+          { $set: { profilePicThumbnail: thumbnail } },
+          { timestamps: false },
+        );
+        return result.matchedCount ? thumbnail : null;
+      })().finally(() => avatarRequests.delete(userId));
+      avatarRequests.set(userId, pending);
+    }
+    const pic = await pending;
+    if (!pic?.data || !/^image\/[a-z0-9.+-]+$/i.test(pic.contentType || "")) return res.sendStatus(404);
+    res.set("Cache-Control", "private, max-age=60");
+    res.set("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.set("X-Content-Type-Options", "nosniff");
+    return res.type(pic.contentType).send(pic.data);
+  } catch (error) {
+    console.error("Error loading community avatar:", error.message);
+    return res.sendStatus(500);
+  }
+});
+
+router.get("/feed/media/:postId", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.postId)) return res.sendStatus(404);
+  try {
+    const post = await CommunityPost.findById(req.params.postId).select("media").lean();
+    const media = post?.media;
+    if (!media) return res.sendStatus(404);
+    const data = /^data:((?:image|video)\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(media);
+    if (data) {
+      res.set("Cache-Control", "private, max-age=3600");
+      res.set("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.set("X-Content-Type-Options", "nosniff");
+      return res.type(data[1]).send(Buffer.from(data[2], "base64"));
+    }
+    try {
+      const url = new URL(media);
+      if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) return res.redirect(url.href);
+    } catch { /* The attachment is not a URL. */ }
+    return res.sendStatus(404);
+  } catch (error) {
+    console.error("Error loading community attachment:", error.message);
+    return res.sendStatus(500);
+  }
+});
+
 // ✅ GET /api/community/posts - Get public community posts
 router.get("/posts", async (req, res) => {
   try {
     const { appid, limit = 50, page = 1 } = req.query;
+    const compact = req.query.compact === "1";
     const filter = {};
     if (appid && !isNaN(parseInt(appid, 10))) {
       filter.steam_appid = parseInt(appid, 10);
@@ -46,13 +115,31 @@ router.get("/posts", async (req, res) => {
     const parsedPage = Math.max(1, parseInt(page, 10) || 1);
     const currentUserId = getUserIdFromAuth(req);
 
-    const posts = await CommunityPost.find(filter)
-      .populate("user_id", "name username profilePic")
-      .populate("comments.user_id", "name username profilePic")
-      .sort({ createdAt: -1 })
-      .skip((parsedPage - 1) * parsedLimit)
-      .limit(parsedLimit)
-      .lean();
+    let posts;
+    if (compact) {
+      posts = await CommunityPost.aggregate([
+        { $match: filter },
+        { $sort: { createdAt: -1 } },
+        { $skip: (parsedPage - 1) * parsedLimit },
+        { $limit: parsedLimit },
+        { $project: {
+          user_id: 1, steam_appid: 1, gameName: 1, title: 1, body: 1,
+          mediaType: 1, link: 1, score: 1, likes: 1, dislikes: 1,
+          createdAt: 1, updatedAt: 1,
+          hasMedia: { $gt: [{ $strLenBytes: { $ifNull: ["$media", ""] } }, 0] },
+          commentsCount: { $size: { $ifNull: ["$comments", []] } },
+        } },
+      ]);
+      await CommunityPost.populate(posts, { path: "user_id", select: "name username" });
+    } else {
+      posts = await CommunityPost.find(filter)
+        .populate("user_id", "name username profilePic")
+        .populate("comments.user_id", "name username profilePic")
+        .sort({ createdAt: -1 })
+        .skip((parsedPage - 1) * parsedLimit)
+        .limit(parsedLimit)
+        .lean();
+    }
 
     const mapped = posts.map((p) => {
       const u = p.user_id || {};
@@ -75,9 +162,11 @@ router.get("/posts", async (req, res) => {
         author: u.username ? `@${u.username}` : u.name || "Player",
         authorId: u._id,
         authorPic: formatProfilePic(u.profilePic),
+        ...(compact && u._id ? { authorAvatarPath: `/community/feed/avatar/${u._id}` } : {}),
         title: p.title,
         body: p.body,
         media: p.media,
+        ...(compact && p.hasMedia ? { mediaPath: `/community/feed/media/${p._id}` } : {}),
         mediaType: p.mediaType,
         link: p.link,
         score: p.score != null ? p.score : likes.length - dislikes.length,
@@ -86,7 +175,7 @@ router.get("/posts", async (req, res) => {
         vote: userVote,
         createdAt: p.createdAt,
         updatedAt: p.updatedAt,
-        comments: (p.comments || []).map((c) => ({
+        ...(compact ? { commentsCount: p.commentsCount } : { comments: (p.comments || []).map((c) => ({
           id: c._id,
           author:
             c.author || c.user_id?.username || c.user_id?.name || "Player",
@@ -94,7 +183,7 @@ router.get("/posts", async (req, res) => {
           authorPic: formatProfilePic(c.user_id?.profilePic || c.authorPic),
           body: c.body,
           createdAt: c.createdAt,
-        })),
+        })) }),
       };
     });
 
@@ -678,7 +767,9 @@ router.post("/posts/:postId/comment", verifyToken, async (req, res) => {
 router.get("/reviews", async (req, res) => {
   try {
     const { appid, limit = 25, page = 1 } = req.query;
-    const filter = {};
+    const compact = req.query.compact === "1";
+    // Match text after excluding the whitespace characters JavaScript trim() removes.
+    const filter = { comment: { $type: "string", $regex: "[^\\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]" } };
     if (appid && !isNaN(parseInt(appid, 10))) {
       filter.steam_appid = parseInt(appid, 10);
     }
@@ -688,7 +779,7 @@ router.get("/reviews", async (req, res) => {
     const currentUserId = getUserIdFromAuth(req);
 
     const reviews = await GameComment.find(filter)
-      .populate("user_id", "name username profilePic")
+      .populate("user_id", compact ? "name username" : "name username profilePic")
       .sort({ createdAt: -1 })
       .skip((parsedPage - 1) * parsedLimit)
       .limit(parsedLimit)
@@ -747,6 +838,7 @@ router.get("/reviews", async (req, res) => {
                 contentType: u.profilePic.contentType,
               }
             : null,
+          ...(compact && u._id ? { avatarPath: `/community/feed/avatar/${u._id}` } : {}),
         },
       };
     });

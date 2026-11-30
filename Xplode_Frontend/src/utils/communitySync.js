@@ -23,10 +23,8 @@ export function broadcastNewPost(post) {
   }
 }
 
-/**
- * Broadcast a newly published game review.
- */
-export function broadcastNewReview(review) {
+/** Broadcast a change to a public game review. */
+export function broadcastReviewChange(review) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(COMMUNITY_REVIEW_EVENT, { detail: review }));
   }

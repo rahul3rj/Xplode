@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDownToLine } from "lucide-react";
 import { storePortraitArtwork } from "../utils/libraryArtwork";
+import { drawerPageGames } from "../utils/storePagination";
+import { getStoreArtwork } from "../utils/storeArtwork";
 import ArtworkImage from "./ArtworkImage";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay, EffectFade, Pagination } from "swiper/modules";
@@ -21,6 +23,28 @@ const heroImage = (game) => imageValue(game.hero_image) || imageValue(game.backg
 const portraitImage = (game) => imageValue(game.portrait_image) || imageValue(game.portraitUrl) || imageValue(game.capsule_image) || imageValue(game.header_image);
 const wideImage = (game) => imageValue(game.capsule_image) || heroImage(game) || portraitImage(game);
 const description = (game) => (game.short_description || game.description || game.desc || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+function useSectionArtwork(deferred, hasGames) {
+  const sectionRef = useRef(null);
+  const [visible, setVisible] = useState(!deferred);
+
+  useEffect(() => {
+    if (!deferred || !hasGames || visible) return;
+    const section = sectionRef.current;
+    if (!section) return;
+    if (!("IntersectionObserver" in window)) { setVisible(true); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    }, { root: section.closest(".store-page"), rootMargin: "200px 0px" });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [deferred, hasGames, visible]);
+
+  return [sectionRef, !deferred || visible];
+}
 
 function Platforms() {
   return <div className="showcase-platforms" aria-label="Platforms"><img src="/New%20Assets/Steam.svg" alt="Steam" /><img src="/New%20Assets/Epic%20Games.svg" alt="Epic Games" /><img src="/New%20Assets/Pirate.svg" alt="Pirate" /></div>;
@@ -90,7 +114,8 @@ export function StoreHero({ games }) {
             className="store-hero-image"
             src={prefersGridHero(game) ? heroImage(game) : gameId(game) ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${gameId(game)}/library_hero_2x.jpg` : heroImage(game)}
             alt=""
-            fetchPriority={index === 0 ? "high" : "auto"}
+            fetchPriority={index === 0 ? "high" : "low"}
+            loading={index === 0 ? "eager" : "lazy"}
             onError={(event) => {
               const fallback = prefersGridHero(game) ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${gameId(game)}/library_hero_2x.jpg` : heroImage(game);
               if (fallback && !event.currentTarget.dataset.usedFallback) {
@@ -104,7 +129,7 @@ export function StoreHero({ games }) {
           <div className="store-hero-content">
             <GameLogo key={gameId(game) || index} game={game} />
             <p>{description(game)}</p>
-            <Link className="store-pill" to={`/game/${gameId(game)}`}>Download <ArrowDownToLine size={16} strokeWidth={1.7} aria-hidden="true" /></Link>
+            <Link className="store-pill" to={`/store/game/${gameId(game)}`}>Download <ArrowDownToLine size={16} strokeWidth={1.7} aria-hidden="true" /></Link>
           </div>
         </div>
       </SwiperSlide>)}
@@ -112,19 +137,26 @@ export function StoreHero({ games }) {
   </section>;
 }
 
-function DrawerGroup({ games }) {
+function DrawerGroup({ games, artworkVisible }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
-  return <div className="store-drawer">
-    {games.map((game, index) => <Link key={gameId(game) || index} to={`/game/${gameId(game)}`} className={`store-drawer-card ${activeIndex === index ? "is-active" : ""}`} onMouseEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(() => setActiveIndex(index), 1000); }} onMouseLeave={() => clearTimeout(timer.current)} onFocus={() => { clearTimeout(timer.current); setActiveIndex(index); }} aria-label={gameName(game)}>
-      <DrawerArtwork game={game} variant="wide" />
-      <DrawerArtwork game={game} variant="portrait" />
-    </Link>)}
+  return <div className={`store-drawer${games.length < 6 ? " store-drawer--incomplete" : ""}`}>
+    {games.map((game, index) => <DrawerCard key={gameId(game) || index} game={game} active={activeIndex === index} artworkVisible={artworkVisible} onEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(() => setActiveIndex(index), 1000); }} onLeave={() => clearTimeout(timer.current)} onFocus={() => { clearTimeout(timer.current); setActiveIndex(index); }} />)}
   </div>;
 }
 
-function DrawerArtwork({ game, variant }) {
+function DrawerCard({ game, active, onEnter, onLeave, onFocus, artworkVisible }) {
+  const id = gameId(game);
+  const artwork = getStoreArtwork(id);
+  const [wideRequested, setWideRequested] = useState(active);
+  return <Link to={`/store/game/${id}`} className={`store-drawer-card ${active ? "is-active" : ""}`} onMouseEnter={() => { setWideRequested(true); onEnter(); }} onMouseLeave={onLeave} onFocus={() => { setWideRequested(true); onFocus(); }} aria-label={gameName(game)}>
+    {(active || wideRequested) && <DrawerArtwork game={game} variant="wide" preferredSource={artwork?.wide} visible={artworkVisible} />}
+    <DrawerArtwork game={game} variant="portrait" preferredSource={artwork?.portrait} visible={artworkVisible} />
+  </Link>;
+}
+
+function DrawerArtwork({ game, variant, preferredSource, visible }) {
   const [index, setIndex] = useState(0);
   const id = gameId(game);
   const battlefield = Number(id) === 2807960;
@@ -137,43 +169,46 @@ function DrawerArtwork({ game, variant }) {
       : "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2807960/a9052c33c3bc80dc8f55fbfb3d18a62d6d762b2a/capsule_616x353.jpg"
     : "";
   const candidates = variant === "portrait"
-    ? storePortraitArtwork(game)
-    : [knownBattlefield, wideImage(game), imageValue(game.header_image), heroImage(game), ...portraitAssets];
+    ? [preferredSource, ...storePortraitArtwork(game)]
+    : [preferredSource, knownBattlefield, wideImage(game), imageValue(game.header_image), heroImage(game), ...portraitAssets];
   const sources = [...new Set(candidates.filter((source) => typeof source === "string" && source && source !== "/default-game-cover.jpg"))];
+  if (!visible) return <span className={`drawer-image-fallback drawer-${variant} store-skeleton`} aria-hidden="true" />;
   if (!sources[index]) return <span className={`drawer-image-fallback drawer-${variant}`} aria-hidden="true">{gameName(game)}</span>;
-  return <ArtworkImage className={`drawer-${variant}`} src={sources[index]} alt="" onError={() => setIndex((current) => current + 1)} />;
+  return <ArtworkImage className={`drawer-${variant}`} src={sources[index]} alt="" loading="eager" onError={() => setIndex((current) => current + 1)} />;
 }
 
-export function StoreDrawer({ games, title }) {
+export function StoreDrawer({ games, title, deferArtwork = false }) {
   const [page, setPage] = useState(0);
   const [direction, setDirection] = useState("");
   const pages = Math.ceil(games.length / 6);
+  const [sectionRef, artworkVisible] = useSectionArtwork(deferArtwork, games.length > 0);
   useEffect(() => { setPage((current) => Math.min(current, Math.max(0, pages - 1))); }, [pages]);
   if (!games.length) return null;
-  return <section className="store-section"><h2>{title}</h2><div className="store-carousel">
+  return <section ref={sectionRef} className="store-section"><h2>{title}</h2><div className="store-carousel">
     <button type="button" className="store-arrow prev" disabled={page === 0} onClick={() => { setDirection("previous"); setPage((current) => current - 1); }} aria-label={`Previous ${title}`} />
     <div key={page} className={`store-drawer-page${direction ? ` store-drawer-page--${direction}` : ""}`}>
-      <DrawerGroup games={games.slice(page * 6, page * 6 + 6)} />
+      <DrawerGroup games={drawerPageGames(games, page)} artworkVisible={artworkVisible} />
     </div>
     <button type="button" className="store-arrow next" disabled={page >= pages - 1} onClick={() => { setDirection("next"); setPage((current) => current + 1); }} aria-label={`Next ${title}`} />
     <span className="store-sr-only" aria-live="polite">{title}, page {page + 1} of {pages}</span>
   </div></section>;
 }
 
-export function WishlistShowcase({ games }) {
+export function WishlistShowcase({ games, title = "Your Wishlist", deferArtwork = false }) {
   const [page, setPage] = useState(0);
   const pages = Math.ceil(games.length / 2);
+  const [sectionRef, artworkVisible] = useSectionArtwork(deferArtwork, games.length > 0);
   useEffect(() => { setPage((current) => Math.min(current, Math.max(0, pages - 1))); }, [pages]);
   if (!games.length) return null;
-  return <section className="store-section"><h2>Your Wishlist</h2><div className="store-carousel">
-    <button type="button" className="store-arrow prev" disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Previous wishlist games" />
+  return <section ref={sectionRef} className="store-section"><h2>{title}</h2><div className="store-carousel">
+    <button type="button" className="store-arrow prev" disabled={page === 0} onClick={() => setPage(page - 1)} aria-label={`Previous ${title}`} />
     <div className="wishlist-grid">{games.slice(page * 2, page * 2 + 2).map((game, index) => <article className="wishlist-card" key={gameId(game) || index}>
-      <ArtworkImage className="wishlist-image" src={heroImage(game) || wideImage(game)} alt="" loading="lazy" onError={(event) => { const fallback = imageValue(game.header_image); if (fallback && !event.currentTarget.dataset.usedFallback) { event.currentTarget.dataset.usedFallback = "true"; event.currentTarget.src = fallback; } }} /><div className="wishlist-shade" /><Platforms />
-      <div className="wishlist-content"><GameLogo key={gameId(game) || index} game={game} variant="wishlist" />
+      {artworkVisible ? <ArtworkImage className="wishlist-image" src={heroImage(game) || wideImage(game)} alt="" loading="eager" onError={(event) => { const fallback = imageValue(game.header_image); if (fallback && !event.currentTarget.dataset.usedFallback) { event.currentTarget.dataset.usedFallback = "true"; event.currentTarget.src = fallback; } }} /> : <span className="wishlist-image store-skeleton" aria-hidden="true" />}<div className="wishlist-shade" /><Platforms />
+      <div className="wishlist-content">{artworkVisible ? <GameLogo key={gameId(game) || index} game={game} variant="wishlist" /> : <h3>{gameName(game)}</h3>}
         {description(game) && <p>{description(game)}</p>}
-        <div className="wishlist-bottom"><div className="wishlist-genres">{(Array.isArray(game.genres) ? game.genres : []).slice(0, 3).map((genre) => <span key={typeof genre === "string" ? genre : genre.description}>{typeof genre === "string" ? genre : genre.description}</span>)}</div><Link className="store-pill" to={`/game/${gameId(game)}`}>Download <ArrowDownToLine size={14} strokeWidth={1.7} aria-hidden="true" /></Link></div>
+        <div className="wishlist-bottom"><div className="wishlist-genres">{(Array.isArray(game.genres) ? game.genres : []).slice(0, 3).map((genre) => <span key={typeof genre === "string" ? genre : genre.description}>{typeof genre === "string" ? genre : genre.description}</span>)}</div><Link className="store-pill" to={`/store/game/${gameId(game)}`}>Download <ArrowDownToLine size={14} strokeWidth={1.7} aria-hidden="true" /></Link></div>
       </div>
     </article>)}</div>
-    <button type="button" className="store-arrow next" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label="Next wishlist games" />
+    <button type="button" className="store-arrow next" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label={`Next ${title}`} />
   </div></section>;
 }

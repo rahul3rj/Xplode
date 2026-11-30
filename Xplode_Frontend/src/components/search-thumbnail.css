@@ -1,0 +1,6 @@
+.search-thumbnail { width: 75px; aspect-ratio: 16 / 9; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 5px; background: #252525; color: #a6a6a6; }
+.search-thumbnail img, .store-search-results .search-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+.search-thumbnail--large { width: 13vw; height: 11vh; aspect-ratio: auto; border-radius: 8px; }
+html[data-theme="light"] .search-thumbnail { background: #dedede; color: #666; }
+.search-results-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.search-results-scroll::-webkit-scrollbar { display: none; }

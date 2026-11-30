@@ -22,6 +22,10 @@ const userSchema = mongoose.Schema(
       data: { type: Buffer, default: null },
       contentType: { type: String, default: null },
     },
+    profilePicThumbnail: {
+      data: { type: Buffer, default: null },
+      contentType: { type: String, default: null },
+    },
     bannerPic: {
       data: { type: Buffer, default: null },
       contentType: { type: String, default: null },
@@ -49,6 +53,16 @@ const userSchema = mongoose.Schema(
     about: {
       type: String,
     },
+    allowFriendRequests: { type: Boolean, default: true },
+    accountType: { type: String, enum: ["user", "creator"], default: "user" },
+    creatorRequest: {
+      status: { type: String, enum: ["none", "pending", "approved", "rejected"], default: "none" },
+      platform: { type: String, enum: ["youtube", "twitch", "kick"] },
+      channel: { type: String, maxlength: 50 },
+      requestedAt: Date,
+      reviewedAt: Date,
+    },
+    creatorChannelKey: { type: String, unique: true, sparse: true },
 
     // ——— Friend system ———
     friends: [{

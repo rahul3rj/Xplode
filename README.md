@@ -30,6 +30,22 @@ npm start
 
 Then open **[http://localhost:5173](http://localhost:5173)** to enter the world of Xplode.
 
+### Game download catalog
+
+Set `DOWNLOAD_CATALOG_ALLOWED_HOSTS` in the backend environment to a comma-separated list of exact HTTPS hostnames you approve for downloads. The primary feed URL defaults to the SteamRip catalog discussed for Xplode. Set `DOWNLOAD_CATALOG_URL` to use another Hydra-compatible feed. Use sources with permission to offer the listed downloads.
+
+```dotenv
+DOWNLOAD_CATALOG_ALLOWED_HOSTS=downloads.example.org,files.example.org
+DOWNLOAD_CATALOG_URL=https://downloads.example.org/catalog.json
+DOWNLOAD_CATALOG_TITLE_MATCHES='{"Example Game":123456}'
+```
+
+The backend checks the feed at startup if a sync is due and every six hours thereafter. MongoDB stores the last successful snapshot. The game page looks for a Steam App ID or a configured title match first, followed by an exact game name. The final fallback searches for every word in the game name and filters out separately named editions, other known games, and known add-ons. Use `DOWNLOAD_CATALOG_TITLE_MATCHES` for confirmed exceptions. Mappings can use the title without the download label and version suffix to apply across updates. For a matched game, Xplode prefers approved GoFile links, then Datanodes, then other approved hosts.
+
+Successful remote syncs replace a local JSON copy in `Xplode_Backend/.download-catalog-cache`. Xplode keeps the last good data if a request fails or returns invalid JSON. If MongoDB has no usable snapshot and the feed is unavailable, the importer tries the generated copy first.
+
+Set `DOWNLOAD_CATALOG_FILE` to an authorized local JSON catalog. A relative path resolves from `Xplode_Backend`. With `DOWNLOAD_CATALOG_URL` also set, Xplode checks the remote feed every six hours and can use your file to bootstrap the catalog during an outage. With only `DOWNLOAD_CATALOG_FILE` set, Xplode rereads that file on the schedule. You can replace the file manually in this mode. The generated copy and your original file are stored separately.
+
 ---
 
 ## ⚙️ System Requirements
@@ -184,6 +200,52 @@ Xplode/
 1. Clone and install dependencies.
 2. Run `npm start` for local dev.
 3. Use `.env` for your API keys.
+
+### Voice calls
+
+Voice calls use Socket.IO for signaling and WebRTC for audio. Microphone access
+requires HTTPS in production (localhost is supported for development). Calls are
+currently limited to eight people and the call registry is held in one backend
+process; a shared signaling service and an SFU are needed for larger calls or
+multiple backend instances.
+
+STUN is enabled by default. For reliable connections on restrictive networks,
+configure a coturn server with time-limited shared-secret authentication and set
+`VOICE_TURN_URLS` (comma-separated `turn:`/`turns:` URLs) and
+`VOICE_TURN_SECRET` in the backend `.env`. The server issues one-hour TURN
+credentials to authenticated clients; keep the shared secret on the backend.
+Without TURN, calls can fail when direct peer connections are blocked.
+
+### Creator directory
+
+Settings → Profile → Request a game or creator accepts a Steam store game URL or
+a YouTube, Twitch, or Kick channel URL. Creator URLs are checked by format only;
+the channel's existence and ownership are not verified. Creator pages use the
+submitted handle and a default avatar until verified data is available, and do
+not create accounts or confer channel ownership. Different URLs for the same
+channel may create separate records. The former reviewer workflow is disabled
+without deleting any existing user data. YouTube accepts `youtube.com/@handle`
+and `/channel/UC...`; Twitch and Kick accept their channel profile URLs.
+
+Adding creators requires no provider credentials. Optional live checks still
+require provider credentials in `Xplode_Backend/.env`: `YOUTUBE_API_KEY`,
+`TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`, or `KICK_CLIENT_ID` and
+`KICK_CLIENT_SECRET`. Without them, that platform's live status is unavailable.
+With Twitch and Kick credentials, Xplode refreshes existing directory entries'
+display names, profile pictures, and live status when those entries are viewed
+or appear in My Homies. Status responses are batched and cached for five minutes;
+provider errors are shown as unavailable rather than offline.
+If a Kick profile image cannot be loaded, the UI tries the existing Unavatar
+fallback and then displays the default avatar.
+Directory live checks are cached for 10 minutes and use Twitch and Kick's
+authenticated APIs. YouTube live search uses substantially more quota, so it
+is disabled by default; set `CREATOR_YOUTUBE_LIVE_ENABLED=true` to check one
+YouTube channel with a channel-ID URL at most every 30 minutes, rotating through the directory. The
+directory checks up to 100 recently updated creators (50 Kick channels per
+refresh); live data may be delayed or unavailable. Results and retry backoff
+are process-local, so deployments with multiple backend instances need a shared
+cache and coordinated rate limits. API quotas and rate limits can still occur.
+The featured stream preview is existing sample content.
 
 **Contribute:**
 

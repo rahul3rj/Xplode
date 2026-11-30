@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import LoadingIndicator from "./LoadingIndicator";
-import axios from "../utils/axios";
+import SearchThumbnail from "./SearchThumbnail";
 
 const DEBOUNCE_MS = 600;
 
@@ -62,37 +62,20 @@ const SearchBar = ({
     return filteredGames.map((game, index) => (
       <Link
         key={`${game.appid || index}  `}
-        to={`/game/${game.appid}`}
-        onClick={() => {
-          if (game.isRaw) {
-            axios.post(`/games/import/${game.appid}`).catch(() => {});
-          }
-        }}
+        to={`/store/game/${game.appid}`}
         className="flex items-center gap-4 p-2 px-5 hover:bg-[#A641FF]/20 transition-all duration-300 cursor-pointer"
       >
-        {!storeAppearance && <img
-          src={game.header_image || "/default.png"}
-          alt={game.name}
-          className="w-[13vw] h-[11vh] rounded-lg object-cover shadow-md"
-          onError={(e) => {
-            e.currentTarget.src = "/default.png";
-          }}
-        />}
+        <SearchThumbnail game={game} large={!storeAppearance} />
         <div className="h-[11vh] w-[18vw] flex flex-col justify-center items-between">
           <div className="w-[18vw] h-[8vh] flex flex-col justify-start items-start">
             <h3 className="text-white w-full font-medium truncate">
               {game.name}
             </h3>
-            <div className="flex items-center gap-2">
+            {game.publisher && game.publisher !== "Steam Store" && <div className="flex items-center gap-2">
               <h5 className="text-[#B5B5B5] font-[gilroy] font-[600] text-[10px]">
-                {game.publisher || "Steam Store"}
+                {game.publisher}
               </h5>
-              {game.isRaw && (
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#A641FF]/30 text-[#c084fc] font-semibold">
-                  Steam
-                </span>
-              )}
-            </div>
+            </div>}
           </div>
           <div className="w-full flex justify-between items-end">
             {/* <h5 className="text-white font-[gilroy-bold] text-sm">
@@ -132,7 +115,7 @@ const SearchBar = ({
             if (e.key === "Enter") {
               e.preventDefault();
               setIsFocused(false);
-              navigate(`/search?q=${encodeURIComponent(localValue)}`);
+              navigate(`/store/search?q=${encodeURIComponent(localValue)}`);
             }
           }}
         />
@@ -159,7 +142,7 @@ const SearchBar = ({
         </div>
 
         {localValue && isFocused && (
-          <div className="w-full max-h-[54vh] overflow-y-auto hide-scrollbar bg-transparent shadow-lg overflow-hidden">
+          <div className="search-results-scroll w-full max-h-[54vh] overflow-y-auto overflow-x-hidden bg-transparent shadow-lg">
             {renderSearchContent()}
           </div>
         )}

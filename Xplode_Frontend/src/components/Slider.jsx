@@ -216,7 +216,7 @@ export default function GameSlider({ games }) {
           {/* Left: Main Image */}
           <div className="h-[50vh] w-[54.5vw] bg-zinc-600 rounded-xl overflow-hidden cursor-pointer">
             <img
-              onClick={() => navigate(`/game/${slide.steam_appid}`)}
+              onClick={() => navigate(`/store/game/${slide.steam_appid}`)}
               src={slide.image}
               alt={slide.title}
               className="w-full h-full object-cover rounded-xl "

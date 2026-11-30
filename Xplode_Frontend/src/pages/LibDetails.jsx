@@ -4,6 +4,7 @@ import axios from "../utils/axios";
 import { recordCommunityActivity } from "../utils/communityActivity";
 import ArtworkImage from "../components/ArtworkImage";
 import { useSocket } from "../contexts/SocketContext";
+import { libraryBannerSources } from "../utils/libraryPageArtwork";
 
 const formatTimeAgo = (dateValue) => {
   if (!dateValue) return "recently";
@@ -47,6 +48,8 @@ const getAvatarSrc = (profilePic) => {
 };
 
 const LibDetails = ({ game, onVerified }) => {
+  const [bannerIndex, setBannerIndex] = useState(0);
+  const [logoFailed, setLogoFailed] = useState(false);
   const [isVerified, setIsVerified] = useState(game.verified);
   const [verifying, setVerifying] = useState(false);
   const [friendsWhoPlay, setFriendsWhoPlay] = useState([]);
@@ -190,20 +193,22 @@ const LibDetails = ({ game, onVerified }) => {
   }
   return (
     <div className="library-detail-content h-full w-full px-5">
-      <div className="h-[30vh] w-full relative">
-        <div className="h-full w-full onject-cover flex items-center justify-center overflow-hidden rounded-sm">
-          <ArtworkImage
-            src={`https://cdn.cloudflare.steamstatic.com/steam/apps/${game.steam_appid}/library_hero.jpg`}
-            alt={game.name}
+      <div className="library-detail-banner h-[30vh] w-full relative">
+        <div className="h-full w-full flex items-center justify-center overflow-hidden rounded-sm">
+          {libraryBannerSources(game)[bannerIndex] && <ArtworkImage
+            src={libraryBannerSources(game)[bannerIndex]}
+            alt=""
             className="w-full h-full object-cover"
-          />
+            onError={() => setBannerIndex((index) => index + 1)}
+          />}
         </div>
-        <div className="absolute h-[20vh] w-[20vw] z-30 bottom-0 left-10 flex items-center justify-center">
-          <img
+        <div className="library-detail-logo absolute h-[20vh] w-[20vw] z-30 bottom-0 left-10 flex items-center justify-center">
+          {!logoFailed && game.steam_appid ? <img
             src={`https://cdn.cloudflare.steamstatic.com/steam/apps/${game.steam_appid}/logo.png`}
             alt={game.name}
             className="h-full w-full object-contain"
-          />
+            onError={() => setLogoFailed(true)}
+          /> : <span className="library-detail-title">{game.name}</span>}
         </div>
       </div>
       <div className="library-detail-actions h-[10vh] w-full flex items-center justify-between">
@@ -226,7 +231,7 @@ const LibDetails = ({ game, onVerified }) => {
         <div className="library-detail-secondary flex items-center justify-center gap-2">
           <button
             className="px-8 py-2 cursor-pointer rounded-sm hover:bg-[#8800FF]/40 bg-[#8800FF]/20 text-white transition-all duration-200 ease-in-out"
-            onClick={() => navigate(`/game/${game.steam_appid}`)}
+            onClick={() => navigate(`/store/game/${game.steam_appid}`)}
           >
             {" "}
             <i className="ri-store-2-fill text-white text-xl"></i> Store Page

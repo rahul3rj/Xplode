@@ -2,8 +2,11 @@ const jwt = require("jsonwebtoken");
 const { userModel } = require("../models/user");
 const Conversation = require("../models/Conversation");
 const Message = require("../models/Message");
+const createVoiceCalls = require("../services/voiceCalls");
 
 module.exports = function setupSocket(io) {
+  const registerVoiceHandlers = createVoiceCalls(io);
+  io.voiceCalls = registerVoiceHandlers;
   // ——— Auth middleware: verify JWT on connection ———
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token;
@@ -20,6 +23,7 @@ module.exports = function setupSocket(io) {
 
   io.on("connection", async (socket) => {
     const userId = socket.userId;
+    registerVoiceHandlers(socket);
     console.log(`⚡ Socket connected: ${userId}`);
 
     // Join personal room (for DMs / notifications)
@@ -86,6 +90,7 @@ module.exports = function setupSocket(io) {
 
     // ——— Typing indicator ———
     socket.on("typing", ({ conversationId }) => {
+      if (!socket.rooms.has(`conv:${conversationId}`)) return;
       socket.to(`conv:${conversationId}`).emit("userTyping", {
         conversationId,
         userId,
@@ -94,6 +99,7 @@ module.exports = function setupSocket(io) {
     });
 
     socket.on("stopTyping", ({ conversationId }) => {
+      if (!socket.rooms.has(`conv:${conversationId}`)) return;
       socket.to(`conv:${conversationId}`).emit("userStopTyping", {
         conversationId,
         userId,
@@ -101,13 +107,16 @@ module.exports = function setupSocket(io) {
     });
 
     // ——— Join a new conversation room (when a new convo is created) ———
-    socket.on("joinConversation", ({ conversationId }) => {
-      socket.join(`conv:${conversationId}`);
+    socket.on("joinConversation", async ({ conversationId }) => {
+      try {
+        if (await Conversation.exists({ _id: conversationId, participants: userId })) socket.join(`conv:${conversationId}`);
+      } catch { /* Ignore invalid conversation IDs. */ }
     });
 
     // ——— Mark messages as read ———
     socket.on("markRead", async ({ conversationId }) => {
       try {
+        if (!await Conversation.exists({ _id: conversationId, participants: userId })) return;
         await Message.updateMany(
           { conversation: conversationId, readBy: { $ne: userId } },
           { $addToSet: { readBy: userId } }

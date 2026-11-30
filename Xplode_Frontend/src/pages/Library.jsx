@@ -5,8 +5,9 @@ import LibGames from "../components/LibGames";
 import LibraryGameIcon from "../components/LibraryGameIcon";
 import LibDetails from "./LibDetails";
 import LoadingIndicator from "../components/LoadingIndicator";
-import axios from "../utils/axios";
+import { recordGameView } from "../utils/gameViews";
 import { storePortraitArtwork } from "../utils/libraryArtwork";
+import { fetchStoreData, readStoreData } from "../utils/storeData";
 import { getUserLibrary, removeFromLibrary, getUserFavorite, removeFromFavorite } from "../utils/addToLibrary";
 import "./library.css";
 
@@ -26,11 +27,11 @@ export default function Library() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
-  const [storeGames, setStoreGames] = useState([]);
+  const [storeGames, setStoreGames] = useState(() => readStoreData("home") || []);
 
   useEffect(() => {
     let active = true;
-    axios.get("/games/home").then(({ data }) => { if (active && Array.isArray(data)) setStoreGames(data); }).catch((err) => console.error("Failed to load store artwork:", err));
+    fetchStoreData("home").then((data) => { if (active) setStoreGames(data); }).catch((err) => console.error("Failed to load store artwork:", err));
     return () => { active = false; };
   }, []);
 
@@ -82,7 +83,7 @@ export default function Library() {
   }).map((game) => ({ ...game, _storePortraitSources: storeArtworkById.get(String(game.steam_appid)) || [] }));
   const selectedGame = combinedGames.find((game) => String(game.steam_appid) === String(selectedId));
 
-  const selectGame = (id) => { setSelectedId(id); setRecentId(id); };
+  const selectGame = (id) => { setSelectedId(id); setRecentId(id); recordGameView(id); };
   const handleVerified = (id) => {
     const update = (games) => games.map((game) => String(game.steam_appid) === String(id) ? { ...game, verified: true } : game);
     setUserGames(update);

@@ -1,6 +1,10 @@
 const express = require("express");
 const router = express.Router();
 const axios = require("axios");
+const compression = require("compression");
+const fs = require("node:fs");
+const fsPromises = require("node:fs/promises");
+const path = require("node:path");
 const HomeGame = require("../models/HomeGames");
 const { updateGamesInDB } = require("../scripts/updateHomeGames");
 const { updateSearchGamesInDB, fetchAndSaveGameToDB } = require("../scripts/updateSearchGames");
@@ -9,7 +13,15 @@ const SearchGames = require("../models/SearchGames");
 const GameComment = require("../models/GameComment");
 const verifyToken = require("../middlewares/verifyToken");
 const jwt = require("jsonwebtoken");
+const GameView = require("../models/GameView");
+const { buildStoreSections } = require("../services/storeSections");
+const { excludedGameIds } = require("../services/excludedGames");
+const { getGameDownload, steamAppId } = require("../services/downloadCatalog");
+const { fillSteamDisplayFields } = require("../services/steamGameDetails");
+const { suggestionPrefixes, rankSuggestions } = require("../services/searchSuggestions");
 require("dotenv").config();
+
+router.use(["/home", "/store-sections"], compression());
 
 // Cache configuration
 const CACHE_DURATION = 3600000; // 1 hour in milliseconds
@@ -129,9 +141,206 @@ router.post("/fetch", async (req, res) => {
 // updateSearchGamesInDB();
 
 
+let storeSectionsCache = null;
+let storeSectionsPending = null;
+let storeSectionWaiters = null;
+let lastStoreRefreshFailure = null;
+const STORE_SECTIONS_CACHE_MS = 30 * 1000;
+const STORE_REFRESH_RETRY_MS = 30 * 1000;
+const storeSnapshotPath = process.env.STORE_SECTIONS_CACHE_FILE || path.join(__dirname, "../.store-cache/sections.json");
+const storeSnapshotEnabled = process.env.STORE_SECTIONS_CACHE_DISABLED !== "1";
+let storeSnapshotWritePending = Promise.resolve();
+const storeFields = "steam_appid name description release_date release_coming_soon genres categories type header_image background background_raw capsule_image portrait_image hero_image";
+const storeSectionIds = ["trending", "new", "action", "rpg", "multiplayer", "adventure", "strategy"];
+
+// A previous successful build is useful immediately after a backend restart.
+try {
+  if (!storeSnapshotEnabled) throw Object.assign(new Error("Snapshot disabled"), { code: "ENOENT" });
+  const snapshot = JSON.parse(fs.readFileSync(storeSnapshotPath, "utf8"));
+  if (snapshot.version === 1 && Number.isFinite(snapshot.time) && snapshot.time <= Date.now() && Array.isArray(snapshot.sections) && snapshot.sections.every((section) => typeof section.id === "string" && Array.isArray(section.games))) {
+    storeSectionsCache = { time: snapshot.time, sections: snapshot.sections };
+  }
+} catch (err) {
+  if (err.code !== "ENOENT") console.warn("Could not read store snapshot:", err.message);
+}
+
+async function saveStoreSnapshot(snapshot) {
+  const temporary = `${storeSnapshotPath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await fsPromises.mkdir(path.dirname(storeSnapshotPath), { recursive: true });
+    await fsPromises.writeFile(temporary, JSON.stringify({ version: 1, ...snapshot }));
+    await fsPromises.rename(temporary, storeSnapshotPath);
+  } catch (err) {
+    console.warn("Could not save store snapshot:", err.message);
+    await fsPromises.unlink(temporary).catch(() => {});
+  }
+}
+
+async function loadStoreSections(publishSection) {
+    const fields = storeFields;
+    const metadataFields = "steam_appid name release_date release_coming_soon genres categories type";
+    const [homeResult, searchResult, viewResult] = await Promise.allSettled([
+      HomeGame.find().select(fields).lean(),
+      SearchGames.find({ type: { $in: ["game", null] } }).select(metadataFields).lean(),
+      GameView.find({ views: { $gt: 0 } }).select("steam_appid views").lean(),
+    ]);
+    if (homeResult.status === "rejected" && searchResult.status === "rejected") throw homeResult.reason;
+    if (searchResult.status === "rejected") console.error("Could not load search catalog for store sections:", searchResult.reason?.message);
+    if (viewResult.status === "rejected") console.error("Could not load view counts for store sections:", viewResult.reason?.message);
+    const sections = buildStoreSections(homeResult.status === "fulfilled" ? homeResult.value : [], searchResult.status === "fulfilled" ? searchResult.value : [], viewResult.status === "fulfilled" ? viewResult.value : []);
+    for (const id of storeSectionIds) {
+      if (!sections.some((section) => section.id === id)) publishSection(id, null);
+    }
+    let artworkLoaded = true;
+    let next = 0;
+    const hydrateNext = async () => {
+      while (next < sections.length) {
+        const section = sections[next++];
+        const ids = [...new Set(section.games.map((game) => Number(game.steam_appid)))];
+        if (ids.length && searchResult.status === "fulfilled") {
+          try {
+            const artwork = await SearchGames.find({ steam_appid: { $in: ids } }).select(fields).lean();
+            const artworkById = new Map(artwork.map((game) => [Number(game.steam_appid), game]));
+            section.games = section.games.map((game) => {
+              const details = artworkById.get(Number(game.steam_appid));
+              return details ? { ...details, ...game, portrait_image: game.portrait_image === undefined ? details.portrait_image : game.portrait_image, hero_image: game.hero_image === undefined ? details.hero_image : game.hero_image } : game;
+            });
+          } catch (err) { artworkLoaded = false; console.error("Could not load store artwork:", err.message); }
+        }
+        publishSection(section.id, section);
+      }
+    };
+    // Bound concurrent artwork queries; all visitors share this single build.
+    await Promise.all(Array.from({ length: Math.min(3, sections.length) }, hydrateNext));
+    return { sections, cacheable: artworkLoaded && homeResult.status === "fulfilled" && searchResult.status === "fulfilled" && viewResult.status === "fulfilled" };
+}
+
+function refreshStoreSections() {
+  if (!storeSectionsPending) {
+    const waiters = new Map(storeSectionIds.map((id) => {
+      let resolve;
+      const promise = new Promise((done) => { resolve = done; });
+      return [id, { promise, resolve }];
+    }));
+    storeSectionWaiters = waiters;
+    const publishSection = (id, section, error = null) => waiters.get(id)?.resolve({ section, error });
+    storeSectionsPending = loadStoreSections(publishSection).then((result) => {
+      if (result.cacheable) {
+        storeSectionsCache = { sections: result.sections, time: Date.now() };
+        lastStoreRefreshFailure = null;
+        if (storeSnapshotEnabled) {
+          const snapshot = storeSectionsCache;
+          storeSnapshotWritePending = storeSnapshotWritePending.then(() => saveStoreSnapshot(snapshot));
+        }
+      } else lastStoreRefreshFailure = Date.now();
+      return result;
+    }).catch((err) => {
+      lastStoreRefreshFailure = Date.now();
+      for (const id of storeSectionIds) publishSection(id, null, err);
+      throw err;
+    }).finally(() => { storeSectionsPending = null; storeSectionWaiters = null; });
+  }
+  return storeSectionsPending;
+}
+
+// Called when MongoDB connects so the first visitor need not start the rebuild.
+router.warmStoreSections = () => {
+  if (!storeSectionsCache || Date.now() - storeSectionsCache.time >= STORE_SECTIONS_CACHE_MS) {
+    refreshStoreSections().catch((err) => console.warn("Could not warm store sections:", err.message));
+  }
+};
+
+router.get("/store-sections", async (req, res) => {
+  try {
+    if (storeSectionsCache) {
+      const stale = Date.now() - storeSectionsCache.time >= STORE_SECTIONS_CACHE_MS;
+      if (stale && (lastStoreRefreshFailure === null || Date.now() - lastStoreRefreshFailure >= STORE_REFRESH_RETRY_MS)) {
+        refreshStoreSections().catch((err) => console.warn("Could not refresh store sections:", err.message));
+      }
+      return res.json({ sections: storeSectionsCache.sections, refreshing: stale });
+    }
+    const result = await refreshStoreSections();
+    return res.json({ sections: result.sections, refreshing: !result.cacheable });
+  } catch (err) {
+    console.error("Error building store sections:", err.message);
+    res.status(500).json({ message: "Could not load store sections." });
+  }
+});
+
+router.get("/store-sections/trending", async (req, res) => {
+  try {
+    const views = await GameView.find({ views: { $gt: 0 } }).select("steam_appid views").lean();
+    const ids = views.map((view) => Number(view.steam_appid)).filter(Number.isFinite);
+    if (!ids.length) return res.json({ sections: [] });
+    const [homeGames, searchGames] = await Promise.all([
+      HomeGame.find({ steam_appid: { $in: ids } }).select(storeFields).lean(),
+      SearchGames.find({ steam_appid: { $in: ids }, type: { $in: ["game", null] } }).select(storeFields).lean(),
+    ]);
+    const trending = buildStoreSections(homeGames, searchGames, views).find((section) => section.id === "trending");
+    return res.json({ sections: trending ? [trending] : [] });
+  } catch (err) {
+    console.error("Could not load trending games:", err.message);
+    return res.status(500).json({ message: "Could not load trending games." });
+  }
+});
+
+router.get("/store-sections/row/:id", async (req, res) => {
+  const id = req.params.id;
+  if (!storeSectionIds.includes(id)) return res.status(404).json({ message: "Unknown store section." });
+  if (storeSectionsCache) {
+    const section = storeSectionsCache.sections.find((item) => item.id === id);
+    return res.json({ sections: section ? [section] : [] });
+  }
+  const pending = refreshStoreSections();
+  // A row request may be the first visitor; the shared build can also fail.
+  pending.catch(() => {});
+  const { section, error } = await storeSectionWaiters.get(id).promise;
+  if (error) return res.status(500).json({ message: "Could not load store section." });
+  return res.json({ sections: section ? [section] : [] });
+});
+
+router.post("/game/:appid/view", async (req, res) => {
+  if (!/^[1-9]\d{0,9}$/.test(req.params.appid)) return res.status(400).json({ message: "Invalid appid" });
+  const steam_appid = Number(req.params.appid);
+  try {
+    const [searchGame, homeGame] = await Promise.all([SearchGames.exists({ steam_appid }), HomeGame.exists({ steam_appid })]);
+    if (!searchGame && !homeGame) return res.status(404).json({ message: "Game not found" });
+    try {
+      await GameView.updateOne({ steam_appid }, { $inc: { views: 1 } }, { upsert: true });
+    } catch (err) {
+      // Concurrent first views can race on the unique app ID index.
+      if (err.code !== 11000) throw err;
+      await GameView.updateOne({ steam_appid }, { $inc: { views: 1 } });
+    }
+    res.sendStatus(204);
+  } catch (err) {
+    console.error("Error recording game view:", err.message);
+    res.status(500).json({ message: "Could not record game view." });
+  }
+});
+
+const compactHomeFields = "steam_appid name title description short_description desc release_date release_coming_soon price steam_base_price steam_storage_required platforms genres categories type category header_image background background_raw capsule_image portrait_image portraitUrl hero_image logos logo logo_image lastUpdated";
+
+router.get("/home/hero", async (req, res) => {
+  try {
+    const games = await HomeGame.find({ category: "sliders", steam_appid: { $nin: [...excludedGameIds] } })
+      .sort({ lastUpdated: -1 })
+      .select(compactHomeFields)
+      .lean();
+    res.json(games);
+  } catch (err) {
+    console.error("Error fetching hero games:", err.message);
+    res.status(500).json({ message: "Could not load featured games." });
+  }
+});
+
 router.get("/home", async (req, res) => {
   try {
-    const games = await HomeGame.find().sort({ lastUpdated: -1 });
+    let query = HomeGame.find({ steam_appid: { $nin: [...excludedGameIds] } }).sort({ lastUpdated: -1 });
+    if (req.query.compact === "1") {
+      query = query.select(compactHomeFields).lean();
+    }
+    const games = await query;
     res.status(200).json(games);
   } catch (err) {
     console.error("Error fetching home games:", err.message);
@@ -163,7 +372,7 @@ async function searchSteamRawGames(query, existingAppIds = new Set(), limit = 8)
         rawResults.push({
           appid: id,
           name: item.name,
-          header_image: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg`,
+          header_image: item.tiny_image || `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg`,
           capsule_image: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/capsule_616x353.jpg`,
           portrait_image: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/library_600x900.jpg`,
           hero_image: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/library_hero.jpg`,
@@ -215,8 +424,32 @@ async function searchSteamRawGames(query, existingAppIds = new Set(), limit = 8)
   return rawResults;
 }
 
+const emptyRatingSummary = { averageRating: 0, totalRatings: 0 };
+
+async function getGameRatingSummaries(appids) {
+  const groups = await GameComment.aggregate([
+    { $match: { steam_appid: { $in: appids } } },
+    { $group: { _id: "$steam_appid", averageRating: { $avg: "$rating" }, totalRatings: { $sum: 1 } } },
+  ]);
+  return new Map(groups.map(({ _id, averageRating, totalRatings }) => [
+    _id, { averageRating: Math.round(averageRating * 10) / 10, totalRatings },
+  ]));
+}
+
+async function withSearchRatings(results, includeRatings) {
+  if (includeRatings !== "true" || !results.length) return results;
+  const ids = [...new Set(results.map((game) => steamAppId(game.appid)).filter(Boolean))];
+  try {
+    const ratings = await getGameRatingSummaries(ids);
+    return results.map((game) => ({ ...game, ratingSummary: ratings.get(Number(game.appid)) || emptyRatingSummary }));
+  } catch (error) {
+    console.warn("Could not load search ratings:", error.message);
+    return results;
+  }
+}
+
 router.get("/search", async (req, res) => {
-  const q = (req.query.q || "").trim();
+  const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const limit = parseInt(req.query.limit) || 8; // Default to 8 if not specified
 
   if (!q) return res.status(200).json([]);
@@ -226,7 +459,7 @@ router.get("/search", async (req, res) => {
     const isNum = /^\d+$/.test(q);
     const filter = isNum
       ? { steam_appid: Number(q) }
-      : { name: { $regex: q, $options: "i" } };
+      : { name: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } };
 
     // Use the limit parameter
     const docs = await SearchGames.find(filter)
@@ -262,12 +495,31 @@ router.get("/search", async (req, res) => {
       results.push(...rawGames);
     }
 
-    res.status(200).json(results);
+    res.status(200).json(await withSearchRatings(results, req.query.includeRatings));
   } catch (err) {
     console.error("Search DB error:", err.message);
     res
       .status(500)
       .json({ message: "Search failed", error: err.message, games: [] });
+  }
+});
+
+// Bounded, catalog-only typo suggestions; the normal search remains unchanged.
+router.get("/search/suggestions", async (req, res) => {
+  const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const prefixes = suggestionPrefixes(query);
+  if (!prefixes.length) return res.json([]);
+  try {
+    const docs = await SearchGames.find({
+      type: { $in: ["game", null] },
+      $or: prefixes.map((prefix) => ({ name: { $regex: prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } })),
+    }).select("steam_appid name developers publishers genres categories header_image capsule_image")
+      .limit(200).lean();
+    const ranked = rankSuggestions(query, docs).map((game) => ({ ...game, appid: game.steam_appid }));
+    res.json(await withSearchRatings(ranked, req.query.includeRatings));
+  } catch (error) {
+    console.error("Could not load search suggestions:", error.message);
+    res.status(500).json({ message: "Could not load suggestions." });
   }
 });
 
@@ -307,7 +559,7 @@ router.get("/search/by-genres", async (req, res) => {
       website: d.website || "No website available",
     }));
 
-    res.status(200).json(results);
+    res.status(200).json(await withSearchRatings(results, req.query.includeRatings));
   } catch (err) {
     console.error("Genre search DB error:", err.message);
     res
@@ -399,7 +651,7 @@ router.get("/search/advanced" , async (req, res) => {
       matchedTags: d.matchedTags
     }));
 
-    res.status(200).json(finalResults);
+    res.status(200).json(await withSearchRatings(finalResults, req.query.includeRatings));
   } catch (err) {
     console.error("Advanced search error:", err.message);
     res.status(500).json({ message: "Advanced search failed", error: err.message });
@@ -427,20 +679,42 @@ router.get("/search/advanced" , async (req, res) => {
 //   }
 // });
 
+router.get("/game/:appid/download", async (req, res) => {
+  const appId = steamAppId(req.params.appid);
+  if (!appId) return res.status(400).json({ message: "Invalid appid" });
+  try {
+    const result = await getGameDownload(appId, req.app.get("downloadCatalogConfig"));
+    res.json(result);
+  } catch (error) {
+    console.error("Could not load game download:", error.message);
+    res.status(503).json({ message: "Download options are unavailable right now." });
+  }
+});
+
+// Share a cold catalog lookup between concurrent visitors to the same game.
+const pendingGameImports = new Map();
+function importGameOnce(appid) {
+  if (pendingGameImports.has(appid)) return pendingGameImports.get(appid);
+  const request = fetchAndSaveGameToDB(appid).finally(() => pendingGameImports.delete(appid));
+  pendingGameImports.set(appid, request);
+  return request;
+}
+
 router.get("/game/:appid", async (req, res) => {
   try {
-    const appid = parseInt(req.params.appid, 10);
-    if (isNaN(appid)) {
+    const appid = steamAppId(req.params.appid);
+    if (!appid) {
       return res.status(400).json({ message: "Invalid appid" });
     }
 
-    let game = await SearchGames.findOne({ steam_appid: appid });
+    const filter = { steam_appid: appid };
+    const searchGame = await SearchGames.findOne(filter);
+    if (searchGame) return res.json(await fillSteamDisplayFields(searchGame, SearchGames));
 
-    // If game is not in DB yet, fetch full details from Steam and save to DB
-    if (!game) {
-      console.log(`[GET /game/:appid] Game ${appid} not found in DB. Fetching and importing to DB...`);
-      game = await fetchAndSaveGameToDB(appid);
-    }
+    const homeGame = await HomeGame.findOne(filter);
+    if (homeGame) return res.json(await fillSteamDisplayFields(homeGame, HomeGame));
+
+    const game = await importGameOnce(appid);
 
     if (!game) {
       return res.status(404).json({ message: "Game not found" });
@@ -480,25 +754,14 @@ router.post("/import/:appid", async (req, res) => {
 
 // Helper to compute overall review stats for a game
 async function getOverallRatingStats(appid) {
-  const [stats, distribution] = await Promise.all([
-    GameComment.aggregate([
-      { $match: { steam_appid: appid } },
-      {
-        $group: {
-          _id: null,
-          avgRating: { $avg: "$rating" },
-          total: { $sum: 1 },
-        },
-      },
-    ]),
+  const [ratings, distribution] = await Promise.all([
+    getGameRatingSummaries([appid]),
     GameComment.aggregate([
       { $match: { steam_appid: appid } },
       { $group: { _id: "$rating", count: { $sum: 1 } } },
     ]),
   ]);
 
-  const totalRatings = stats[0]?.total || 0;
-  const averageRating = totalRatings > 0 ? Math.round(stats[0].avgRating * 10) / 10 : 0;
   const distMap = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   distribution.forEach((item) => {
     if (item._id >= 1 && item._id <= 5) {
@@ -506,7 +769,7 @@ async function getOverallRatingStats(appid) {
     }
   });
 
-  return { averageRating, totalRatings, distribution: distMap };
+  return { ...(ratings.get(appid) || emptyRatingSummary), distribution: distMap };
 }
 
 // ✅ GET /api/games/:appid/reviews - Overall rating and optional personal user review
@@ -517,7 +780,13 @@ router.get("/:appid/reviews", async (req, res) => {
       return res.status(400).json({ message: "Invalid appid" });
     }
 
-    const overall = await getOverallRatingStats(appid);
+    const [overall, recentReviews] = await Promise.all([
+      getOverallRatingStats(appid),
+      GameComment.find({ steam_appid: appid, comment: { $type: "string", $ne: "" } })
+        .select("rating comment createdAt updatedAt user_id")
+        .sort({ updatedAt: -1 }).limit(5)
+        .populate("user_id", "name username").lean(),
+    ]);
 
     // Optional user check from Bearer token
     let userReview = null;
@@ -546,7 +815,14 @@ router.get("/:appid/reviews", async (req, res) => {
       }
     }
 
-    res.json({ overall, userReview });
+    res.json({ overall, userReview, recentReviews: recentReviews.map((review) => ({
+      id: review._id,
+      rating: review.rating,
+      comment: review.comment,
+      createdAt: review.createdAt,
+      updatedAt: review.updatedAt,
+      author: review.user_id?.name || review.user_id?.username || "Player",
+    })) });
   } catch (err) {
     console.error("Error fetching reviews:", err.message);
     res.status(500).json({ message: "Server error", error: err.message });
@@ -574,7 +850,7 @@ router.post("/:appid/review", verifyToken, async (req, res) => {
 
     const user_id = req.user.id;
 
-    const review = await GameComment.findOneAndUpdate(
+    const { value: review, lastErrorObject } = await GameComment.findOneAndUpdate(
       { user_id, steam_appid: appid },
       {
         rating,
@@ -582,18 +858,23 @@ router.post("/:appid/review", verifyToken, async (req, res) => {
         is_edited: true,
         updatedAt: new Date(),
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, new: true, setDefaultsOnInsert: true, includeResultMetadata: true }
     );
 
     const overall = await getOverallRatingStats(appid);
 
     const io = req.app.get("io");
-    if (io) {
+    if (io && (comment || lastErrorObject?.updatedExisting)) {
       GameComment.findById(review._id)
         .populate("user_id", "name username profilePic")
         .lean()
         .then((populated) => {
-          if (populated) {
+          if (!populated) return;
+          if (!populated.comment?.trim()) {
+            if (lastErrorObject?.updatedExisting) {
+              io.emit("communityReviewRemoved", { _id: populated._id, steam_appid: populated.steam_appid });
+            }
+          } else {
             const u = populated.user_id || {};
             io.emit("newCommunityReview", {
               _id: populated._id,

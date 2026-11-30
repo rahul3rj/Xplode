@@ -1,5 +1,11 @@
 # React + Vite
 
+## Launcher release assets
+
+The public launch page is at `/launcher`. Each platform initially offers a “Download demo” ZIP containing a sample release note. Set `VITE_LAUNCHER_WINDOWS_URL` or `VITE_LAUNCHER_LINUX_URL` to the official installer URL for that platform and rebuild the frontend to switch its button to “Download”.
+
+Add the desktop and controller screenshots as `src/assets/launcher/pc.webp` and `src/assets/launcher/console.webp`. The mode selector displays each image as soon as it is included in the build.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

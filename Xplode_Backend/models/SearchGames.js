@@ -7,7 +7,11 @@ const SearchGameSchema = new mongoose.Schema({
   // Steam Details (already existing)
   description: { type: String, default: "No description available" },
   release_date: { type: String, default: "Unknown" },
+  release_coming_soon: { type: Boolean, default: false },
   price: { type: String, default: "Free" },
+  steam_base_price: String,
+  steam_storage_required: String,
+  steam_details_checked_at: Date,
   platforms: { type: Object, default: {} },
   genres: { type: [String], default: ["No genre"] },
   header_image: { type: String, default: "/default-game-cover.jpg" },

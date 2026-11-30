@@ -32,7 +32,7 @@ const GameBanner = ({ games }) => {
         return (
           <Link
             key={`${game.steam_appid}`}
-            to={`/game/${game.steam_appid}`}
+            to={`/store/game/${game.steam_appid}`}
             onMouseEnter={() => handleMouseEnter(idx)}
             onMouseLeave={handleMouseLeave}
           >

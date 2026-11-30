@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArrowLeft, ArrowUpRight, Eye, EyeOff } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "../utils/axios";
 import { clearFavoriteHomiesCache } from "../utils/streamFavorites";
+import { safeLoginDestination, setAuthToken } from "../utils/auth";
 import "./login.css";
 
 export default function Login() {
@@ -16,16 +17,19 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
   const navigate = useNavigate();
+  const location = useLocation();
   const signingIn = mode === "signin";
 
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get("token");
     if (token) {
       clearFavoriteHomiesCache();
-      localStorage.setItem("token", token);
-      navigate("/store");
+      setAuthToken(token);
+      const destination = safeLoginDestination(location.state?.from || sessionStorage.getItem("xplode:login-return"));
+      sessionStorage.removeItem("xplode:login-return");
+      navigate(destination, { replace: true });
     }
-  }, [navigate]);
+  }, [navigate, location.state]);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
@@ -51,16 +55,16 @@ export default function Login() {
         const response = await axios.post("/users/login", { email, password });
         if (!response.data.success) throw new Error(response.data.message || "Could not sign in. Please try again.");
         clearFavoriteHomiesCache();
-        localStorage.setItem("token", response.data.token);
-        navigate("/store");
+        setAuthToken(response.data.token);
+        navigate(safeLoginDestination(location.state?.from), { replace: true });
       } else if (step === 1) {
         await sendCode();
       } else {
         const response = await axios.post("/users/verify-otp", { email, otp, name, password });
         if (!response.data.success) throw new Error(response.data.message || "Invalid code. Please try again.");
         clearFavoriteHomiesCache();
-        localStorage.setItem("token", response.data.token);
-        navigate("/home");
+        setAuthToken(response.data.token);
+        navigate(safeLoginDestination(location.state?.from), { replace: true });
       }
     } catch (error) {
       setMessage({ type: "error", text: error.response?.data?.message || error.message || "Something went wrong. Please try again." });
@@ -82,6 +86,7 @@ export default function Login() {
   };
 
   const handleGoogle = () => {
+    sessionStorage.setItem("xplode:login-return", safeLoginDestination(location.state?.from));
     const server = import.meta.env.VITE_SERVER_ORIGIN || "http://localhost:5000";
     window.location.href = `${server}/api/auth/google`;
   };
@@ -94,7 +99,12 @@ export default function Login() {
       </div>
       <section className="auth-panel" aria-labelledby="auth-heading">
         <div className="auth-content" key={mode}>
-          <img className="auth-logo" src="/New%20Assets/LOGO.svg" alt="Xplode" />
+          <div className="auth-masthead">
+            <Link to="/store" aria-label="Xplode store"><img className="auth-logo" src="/New%20Assets/LOGO.svg" alt="Xplode" /></Link>
+            <Link className="auth-store-link" to="/store"><ArrowLeft size={15} aria-hidden="true" /> Back to store</Link>
+          </div>
+          <div className="auth-card">
+          <div className="auth-card-label"><span>YOUR XPLODE ACCOUNT</span><span>{signingIn ? "SIGN IN" : `STEP 0${step} / 02`}</span></div>
           <div className="auth-intro">
             <h1 id="auth-heading">{signingIn ? "Welcome back." : step === 2 ? "Check your email." : "Create account."}</h1>
             <p>{signingIn ? "Sign in to continue to Xplode." : step === 2 ? `Enter the verification code sent to ${email}.` : "Your games and your people, all in one place."}</p>
@@ -148,9 +158,11 @@ export default function Login() {
           <p className="auth-switch">
             {signingIn ? "New to Xplode?" : "Already have an account?"}{" "}
             <button type="button" disabled={busy} onClick={() => switchMode(signingIn ? "signup" : "signin")}>
-              {signingIn ? "Create account" : "Sign in"}
+              {signingIn ? "Create account" : "Sign in"} <ArrowUpRight size={14} aria-hidden="true" />
             </button>
           </p>
+          </div>
+          <div className="auth-bottom-line" aria-hidden="true"><span>GAMES / PEOPLE / COMMUNITY</span><span>XPLODE</span></div>
         </div>
       </section>
     </main>

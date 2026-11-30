@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Eye, Plus } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Eye, Plus, Volume2, VolumeX } from "lucide-react";
 import axios from "../utils/axios";
 import { GameLogo } from "./StoreShowcase";
 import ArtworkImage from "./ArtworkImage";
 import LoadingIndicator from "./LoadingIndicator";
 import streams from "../data/liveStreamDemo.json";
 import creatorSnapshots from "../data/liveCreatorsSnapshot.json";
+import { recordLiveStreamView } from "../utils/liveStreamViews";
+import { usePreferences } from "../utils/preferences";
 import "../pages/live-streams.css";
 
 const compactViewers = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
@@ -36,13 +38,16 @@ function imageValue(value) {
 }
 
 function LiveStreamCard({ stream, game, autoStart, activePreview, setActivePreview, previewOverlay }) {
+  const { streamAutoplay, streamMuted } = usePreferences();
   const cardRef = useRef(null);
   const hoverTimer = useRef(null);
   const [autoPreview, setAutoPreview] = useState(false);
+  const [previewMuted, setPreviewMuted] = useState(streamMuted);
+  useEffect(() => setPreviewMuted(streamMuted), [streamMuted]);
   const preview = autoStart ? autoPreview : activePreview?.id === stream.id;
   const autoPlaying = autoStart && autoPreview;
   const [visible, setVisible] = useState(false);
-  const [showIntroLoader, setShowIntroLoader] = useState(() => autoStart && previewOverlay);
+  const [showIntroLoader, setShowIntroLoader] = useState(() => autoStart && previewOverlay && streamAutoplay);
   const artwork = imageValue(game.hero_image) || imageValue(game.background_raw) || imageValue(game.background) || imageValue(game.header_image) || (stream.videoId ? `https://i.ytimg.com/vi/${stream.videoId}/hqdefault.jpg` : stream.steamAppId ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${stream.steamAppId}/library_hero_2x.jpg` : stream.avatarUrl);
   const [failedArtwork, setFailedArtwork] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -52,22 +57,24 @@ function LiveStreamCard({ stream, game, autoStart, activePreview, setActivePrevi
   const platformName = { youtube: "YouTube", kick: "Kick", twitch: "Twitch" }[platform];
   const channel = encodeURIComponent(stream.channel || "");
   const parent = encodeURIComponent(window.location.hostname);
-  const previewUrl = platform === "youtube" ? `https://www.youtube.com/embed/${encodeURIComponent(stream.videoId)}?autoplay=1&mute=${autoPlaying ? 0 : 1}&controls=${autoPlaying ? 1 : 0}&playsinline=1&origin=${encodeURIComponent(window.location.origin)}` : platform === "kick" ? `https://player.kick.com/${channel}?autoplay=true&muted=${autoPlaying ? "false" : "true"}` : `https://player.twitch.tv/?channel=${channel}&parent=${parent}&autoplay=true&muted=${autoPlaying ? "false" : "true"}`;
+  const muted = previewOverlay ? previewMuted : !autoPlaying;
+  const previewUrl = platform === "youtube" ? `https://www.youtube.com/embed/${encodeURIComponent(stream.videoId)}?autoplay=1&mute=${muted ? 1 : 0}&controls=${autoPlaying ? 1 : 0}&playsinline=1&origin=${encodeURIComponent(window.location.origin)}` : platform === "kick" ? `https://player.kick.com/${channel}?autoplay=true&muted=${muted ? "true" : "false"}` : `https://player.twitch.tv/?channel=${channel}&parent=${parent}&autoplay=true&muted=${muted ? "true" : "false"}`;
   useEffect(() => {
-    if (!autoStart || !previewOverlay) return;
+    if (!autoStart || !previewOverlay || !streamAutoplay) { setShowIntroLoader(false); return; }
     const timer = setTimeout(() => setShowIntroLoader(false), 6000);
     return () => clearTimeout(timer);
-  }, [autoStart, previewOverlay]);
+  }, [autoStart, previewOverlay, streamAutoplay]);
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
   useEffect(() => {
     if (!autoStart) return;
+    if (previewOverlay && !streamAutoplay) { setAutoPreview(false); return; }
     const frame = requestAnimationFrame(() => {
       const bounds = cardRef.current?.getBoundingClientRect();
       const largeEnough = bounds && (platform !== "youtube" || (bounds.width >= 200 && bounds.height >= 200)) && (platform !== "twitch" || (bounds.width >= 400 && bounds.height >= 300));
       if (largeEnough) setAutoPreview(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [autoStart, platform]);
+  }, [autoStart, platform, previewOverlay, streamAutoplay]);
   useEffect(() => {
     if (!preview || !cardRef.current) { setVisible(false); return; }
     const keepPlayingOffscreen = autoStart && previewOverlay;
@@ -100,7 +107,22 @@ function LiveStreamCard({ stream, game, autoStart, activePreview, setActivePrevi
     hoverTimer.current = setTimeout(() => { if (!cardRef.current?.matches(":hover")) setActivePreview((current) => current?.id === stream.id ? null : current); }, 100);
   };
   return <div ref={cardRef} className={`live-card-host${preview ? " live-card-host--preview" : ""}`} onMouseEnter={startPreview} onMouseLeave={stopPreview}>
-    {preview ? <div className="live-card-preview">{visible && <iframe src={previewUrl} title={`${platformName} stream preview from ${stream.creator}`} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />}{previewOverlay && <Link className="live-preview-overlay" to={`/community/live/${encodeURIComponent(stream.id)}`} aria-label={`Open ${platformName} stream from ${stream.creator}`}><span className="live-preview-overlay-content"><span>STREAM PREVIEW</span><span className="live-preview-title-row"><strong>Watch stream</strong><span className="live-card-platform live-preview-platform" aria-hidden="true"><img src="/New%20Assets/favicon-white.svg" alt="" /><span>×</span><img src={`https://cdn.simpleicons.org/${platform}/ffffff`} alt="" /></span></span><span className="live-preview-overlay-action">Open stream <ArrowUpRight size={15} aria-hidden="true" /></span></span></Link>}</div> : <Link className="wishlist-card live-strip-card" to={`/community/live/${encodeURIComponent(stream.id)}`} aria-label={`Watch test stream from the ${stream.game} card`}>
+    {preview ? <div className="live-card-preview">
+      {visible && <iframe src={previewUrl} title={`${platformName} stream preview from ${stream.creator}`} onLoad={() => recordLiveStreamView(stream)} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />}
+      {previewOverlay && <>
+        <Link className="live-preview-overlay" to={`/community/live/${encodeURIComponent(stream.id)}`} aria-label={`Open ${platformName} stream from ${stream.creator}`}>
+          <span className="live-preview-overlay-content">
+            <span>STREAM PREVIEW</span>
+            <span className="live-preview-title-row"><strong>Watch stream</strong></span>
+            <span className="live-preview-overlay-action">Open stream <ArrowUpRight size={15} aria-hidden="true" /></span>
+            <span className="live-card-platform live-preview-platform" aria-hidden="true"><img src="/New%20Assets/favicon-white.svg" alt="" /><span>×</span><img src={`https://cdn.simpleicons.org/${platform}/ffffff`} alt="" /></span>
+          </span>
+        </Link>
+        <button className="live-preview-audio" type="button" onClick={() => setPreviewMuted((current) => !current)} aria-label={previewMuted ? "Unmute stream preview" : "Mute stream preview"} title={previewMuted ? "Unmute stream preview" : "Mute stream preview"} aria-pressed={!previewMuted} disabled={!visible}>
+          {previewMuted ? <VolumeX size={19} aria-hidden="true" /> : <Volume2 size={19} aria-hidden="true" />}
+        </button>
+      </>}
+    </div> : <Link className="wishlist-card live-strip-card" to={`/community/live/${encodeURIComponent(stream.id)}`} aria-label={`Watch test stream from the ${stream.game} card`}>
     <ArtworkImage className="wishlist-image" src={failedArtwork === artwork ? fallback : artwork} alt="" loading="lazy" onError={() => setFailedArtwork(artwork)} />
     <span className="wishlist-shade" />
     <span className="live-card-viewers" aria-label={Number.isFinite(stream.viewerCount) ? `${stream.viewerCount.toLocaleString()} sample viewers` : "Viewer count unavailable"}><Eye size={15} aria-hidden="true" />{Number.isFinite(stream.viewerCount) ? compactViewers.format(stream.viewerCount) : "—"}</span>

@@ -9,6 +9,7 @@ import { recordCommunityActivity } from "../utils/communityActivity";
 import { getDemoPosts, updateDemoPost } from "../utils/communityDemo";
 import { addSessionVisitedGame } from "../utils/sessionVisitedGames";
 import { getCurrentUserId } from "../utils/streamFavorites";
+import { applyCommunityReviewChange, toCommunityReview } from "../utils/communityReviews";
 import {
   COMMUNITY_VOTE_EVENT,
   COMMUNITY_POST_EVENT,
@@ -31,6 +32,8 @@ export default function CommunityThread({ routeName, embedded = false, onBack, i
   const [demoPosts, setDemoPosts] = useState(getDemoPosts);
   const [backendReviews, setBackendReviews] = useState([]);
   const [backendPosts, setBackendPosts] = useState([]);
+  const [postsLoading, setPostsLoading] = useState(true);
+  const [postsError, setPostsError] = useState("");
   useEffect(() => { setDemoPosts(getDemoPosts()); }, [refreshToken]);
   useEffect(() => {
     let active = true;
@@ -60,43 +63,23 @@ export default function CommunityThread({ routeName, embedded = false, onBack, i
     const gid = game ? gameId(game) : null;
     if (!gid) return;
     let active = true;
+    setPostsLoading(true);
+    setPostsError("");
     Promise.allSettled([
       axios.get("/community/posts", { params: { appid: gid } }),
       axios.get("/community/reviews", { params: { appid: gid } }),
     ])
       .then(([postsRes, reviewsRes]) => {
         if (!active) return;
+        if (postsRes.status === "rejected" || reviewsRes.status === "rejected") setPostsError("Some discussions could not be loaded. Please try again.");
         if (postsRes.status === "fulfilled" && Array.isArray(postsRes.value.data)) {
           setBackendPosts(postsRes.value.data);
         }
         if (reviewsRes.status === "fulfilled" && Array.isArray(reviewsRes.value.data)) {
-          const reviews = reviewsRes.value.data;
-          const mapped = reviews.map((r) => ({
-            id: `review-${r._id}`,
-            dbId: r._id,
-            _id: r._id,
-            communityGameId: String(r.steam_appid),
-            gameName: r.gameName || gameName(game),
-            author: r.user?.username ? `@${r.user.username}` : (r.user?.name || "Player"),
-            authorId: r.user?._id,
-            authorPic: r.user?.profilePic,
-            rating: r.rating,
-            isReview: true,
-            title: `Player Review: ${r.rating} / 5 Stars`,
-            body: r.comment || `Rated ${r.rating} out of 5 stars.`,
-            createdAt: r.createdAt,
-            score: r.score != null ? r.score : ((r.likesCount || 0) - (r.dislikesCount || 0)),
-            likesCount: r.likesCount != null ? r.likesCount : (Array.isArray(r.likes) ? r.likes.length : (typeof r.likes === "number" ? r.likes : 0)),
-            dislikesCount: r.dislikesCount != null ? r.dislikesCount : (Array.isArray(r.dislikes) ? r.dislikes.length : (typeof r.dislikes === "number" ? r.dislikes : 0)),
-            vote: r.vote || 0,
-            comments: [],
-          }));
-          setBackendReviews(mapped);
+          setBackendReviews(reviewsRes.value.data.map((review) => toCommunityReview(review, gameName(game))).filter(Boolean));
         }
       })
-      .catch((err) => {
-        console.error("Failed to load community data for thread:", err);
-      });
+      .finally(() => { if (active) setPostsLoading(false); });
     return () => {
       active = false;
     };
@@ -160,45 +143,19 @@ export default function CommunityThread({ routeName, embedded = false, onBack, i
       });
     };
 
-    const handleNewReviewEvent = (event) => {
-      const r = event.detail;
-      if (!r) return;
-      const gid = game ? gameId(game) : null;
-      if (gid && String(r.steam_appid) !== String(gid)) return;
-      setBackendReviews((prev) => {
-        const rId = String(r._id || r.id);
-        if (prev.some((item) => String(item.dbId || item._id || item.id).replace(/^review-/, "") === rId)) return prev;
-        const mapped = {
-          id: `review-${r._id}`,
-          dbId: r._id,
-          _id: r._id,
-          communityGameId: String(r.steam_appid),
-          gameName: r.gameName || gameName(game),
-          author: r.user?.username ? `@${r.user.username}` : (r.user?.name || "Player"),
-          authorId: r.user?._id,
-          authorPic: r.user?.profilePic,
-          rating: r.rating,
-          isReview: true,
-          title: `Player Review: ${r.rating} / 5 Stars`,
-          body: r.comment || `Rated ${r.rating} out of 5 stars.`,
-          createdAt: r.createdAt,
-          score: r.score != null ? r.score : 0,
-          likesCount: r.likesCount != null ? r.likesCount : 0,
-          dislikesCount: r.dislikesCount != null ? r.dislikesCount : 0,
-          vote: 0,
-          comments: [],
-        };
-        return [mapped, ...prev];
-      });
+    const handleReviewChange = (event) => {
+      const review = event.detail;
+      if (!game || !review || String(review.steam_appid) !== String(gameId(game))) return;
+      setBackendReviews((prev) => applyCommunityReviewChange(prev, review, gameName(game)));
     };
 
     window.addEventListener(COMMUNITY_VOTE_EVENT, handleVoteEvent);
     window.addEventListener(COMMUNITY_POST_EVENT, handleNewPostEvent);
-    window.addEventListener(COMMUNITY_REVIEW_EVENT, handleNewReviewEvent);
+    window.addEventListener(COMMUNITY_REVIEW_EVENT, handleReviewChange);
     return () => {
       window.removeEventListener(COMMUNITY_VOTE_EVENT, handleVoteEvent);
       window.removeEventListener(COMMUNITY_POST_EVENT, handleNewPostEvent);
-      window.removeEventListener(COMMUNITY_REVIEW_EVENT, handleNewReviewEvent);
+      window.removeEventListener(COMMUNITY_REVIEW_EVENT, handleReviewChange);
     };
   }, [game]);
 
@@ -362,13 +319,13 @@ export default function CommunityThread({ routeName, embedded = false, onBack, i
 
   if (loading) return <div className="community-state"><LoadingIndicator label="Loading community" /></div>;
   if (error || !game) return <div className="community-state" role="alert"><p>{error}</p><Link to="/community">Back to communities</Link></div>;
-  const allPosts = [...backendPosts, ...backendReviews, ...posts, ...demoPosts.filter((post) => post.communityGameId === String(gameId(game)))].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const allPosts = [...backendPosts, ...backendReviews, ...posts].filter((post) => !post.demo).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   return <div className={embedded ? "community-thread--embedded" : undefined}>
     {embedded ? <button type="button" className="community-icon-back" onClick={onBack} aria-label="Back to community home" title="Back to community home"><ArrowLeft size={18} /></button> : <Link className="community-icon-back" to="/community/home" aria-label="Back to community home" title="Back to community home"><ArrowLeft size={18} /></Link>}
-    <div className="community-thread-hero">{hero(game) && <ArtworkImage src={hero(game)} alt="" />}<div className="community-thread-title"><p>GAME COMMUNITY</p><h1>{gameName(game)}</h1><span>Talk about everything {gameName(game)}.</span></div><Link className="community-thread-view-game" to={`/game/${encodeURIComponent(gameId(game))}`}>View game <ArrowUpRight size={15} /></Link></div>
+    <div className="community-thread-hero">{hero(game) && <ArtworkImage src={hero(game)} alt="" />}<div className="community-thread-title"><p>GAME COMMUNITY</p><h1>{gameName(game)}</h1><span>Talk about everything {gameName(game)}.</span></div><Link className="community-thread-view-game" to={`/store/game/${encodeURIComponent(gameId(game))}`}>View game <ArrowUpRight size={15} /></Link></div>
     <div className="community-thread-layout"><div className="community-feed">
       {composer || <form className="community-compose" onSubmit={createPost}><h3>Start a discussion</h3><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Give your post a title" aria-label="Post title" maxLength={200} required /><textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="What would you like to talk about?" aria-label="Post text (optional)" maxLength={5000} /><div><button type="submit" disabled={!title.trim()}>Post</button></div></form>}
-      {storageError && <p className="community-error" role="alert">{storageError}</p>}{allPosts.length ? <div className="community-post-list">{allPosts.map((post) => <CommunityPost key={post.id || post._id} post={post} game={game} clickable onComment={(postId, body) => handleComment(post, body)} onVote={(postId, val) => handleVote(post, val)} />)}</div> : <div className="community-empty"><MessageCircle size={22} /><h3>No discussions yet</h3><p>Start the first conversation about this game.</p></div>}
+      {storageError && <p className="community-error" role="alert">{storageError}</p>}{postsError && <p className="community-error" role="alert">{postsError}</p>}{postsLoading ? <div className="community-state"><LoadingIndicator label="Loading posts" /></div> : allPosts.length ? <div className="community-post-list">{allPosts.map((post) => <CommunityPost key={post.id || post._id} post={post} game={game} clickable onComment={(postId, body) => handleComment(post, body)} onVote={(postId, val) => handleVote(post, val)} />)}</div> : !postsError && <div className="community-empty"><MessageCircle size={22} /><h3>No discussions yet</h3><p>Start the first conversation about this game.</p></div>}
     </div></div>
   </div>;
 }

@@ -19,7 +19,10 @@ const likeDislikeRouter = require("./routes/likeDislikeRoutes");
 const communityRouter = require("./routes/community");
 const friendsRouter = require("./routes/friends");
 const chatRouter = require("./routes/chat");
+const creatorRouter = require("./routes/creators");
 const setupSocket = require("./config/socket");
+const notificationRouter = require("./routes/notifications");
+const { readConfig: readDownloadCatalogConfig, startDownloadCatalogSync } = require("./services/downloadCatalog");
 const passport = require("passport");
 const expressSession = require("express-session");
 const cookieParser = require("cookie-parser");
@@ -48,7 +51,16 @@ const io = new Server(server, { cors: corsOptions });
 app.set("io", io);  // make io accessible in routes via req.app.get("io")
 setupSocket(io);
 
-require("./config/db");
+const database = require("./config/db");
+if (database.readyState === 1) gamesRouter.warmStoreSections();
+else database.once("open", () => gamesRouter.warmStoreSections());
+try {
+  const downloadCatalogConfig = readDownloadCatalogConfig();
+  app.set("downloadCatalogConfig", downloadCatalogConfig);
+  startDownloadCatalogSync(database, downloadCatalogConfig);
+} catch (error) {
+  console.warn(`[download catalog] Setup failed: ${error.message}`);
+}
 require("./config/google_oauth_config");
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
@@ -77,6 +89,8 @@ app.use("/api/reactions", likeDislikeRouter);
 app.use("/api/community", communityRouter);
 app.use("/api/friends", friendsRouter);
 app.use("/api/chat", chatRouter);
+app.use("/api/creators", creatorRouter);
+app.use("/api/notifications", notificationRouter);
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {

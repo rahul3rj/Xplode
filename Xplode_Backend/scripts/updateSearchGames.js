@@ -1,6 +1,7 @@
 require("dotenv").config();
 const SearchGame = require("../models/SearchGames");
 const axios = require("axios");
+const { fetchSteamDetails, steamDisplayFields } = require("../services/steamGameDetails");
 
 const rawList = `
 
@@ -32,28 +33,6 @@ const steamAppids = rawList
   .filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// Create axios instance with better defaults
-const steamApi = axios.create({
-  baseURL: "https://store.steampowered.com/api",
-  timeout: 6000,
-  headers: {
-    "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-  },
-});
-
-async function fetchSteamDetails(appid) {
-  try {
-    const { data } = await steamApi.get(
-      `/appdetails?appids=${appid}&cc=IN&l=english`
-    );
-    return data[String(appid)]?.data || null;
-  } catch (err) {
-    console.warn(`Steam details fetch failed for ${appid}: ${err.message}`);
-    return null;
-  }
-}
 
 async function getValidCapsuleImage(appid, headerImage) {
   if (!appid) return headerImage || "/default-game-cover.jpg";
@@ -181,7 +160,10 @@ async function updateSearchGamesInDB() {
         // Basic
         description: details.short_description || "",
         release_date: details.release_date?.date || "",
+        release_coming_soon: !!details.release_date?.coming_soon,
         price: details.price_overview?.final_formatted || "Free",
+        ...steamDisplayFields(details),
+        steam_details_checked_at: new Date(),
         platforms: details.platforms || {},
         genres: details.genres?.map((g) => g.description) || [],
 
@@ -314,6 +296,8 @@ async function fetchAndSaveGameToDB(appid, fallbackName) {
       description: details.short_description || "",
       release_date: details.release_date?.date || "",
       price: details.price_overview?.final_formatted || (details.is_free ? "Free" : "Price not available"),
+      ...steamDisplayFields(details),
+      steam_details_checked_at: new Date(),
       platforms: details.platforms || {},
       genres: details.genres?.map((g) => g.description) || [],
 

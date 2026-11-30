@@ -5,6 +5,8 @@ export const STREAM_FAVORITES_CHANGED = "xplode-stream-favorites-changed";
 let cachedHomies = null;
 let cachedUserId = null;
 let fetchPromise = null;
+const retiredSampleIds = new Set(["carryislive-youtube", "ishowspeed-youtube", "missmikkaa-twitch", "elden-ring-preview"]);
+const currentHomies = (list) => Array.isArray(list) ? list.filter((homie) => !retiredSampleIds.has(homie.id)) : [];
 
 // Extract current user ID from stored JWT token
 export function getCurrentUserId() {
@@ -80,9 +82,9 @@ export function isStreamFavorite(stream) {
     if (raw) {
       const list = JSON.parse(raw);
       if (Array.isArray(list)) {
-        cachedHomies = list;
+        cachedHomies = currentHomies(list);
         cachedUserId = currentUserId;
-        return list.some(
+        return cachedHomies.some(
           (h) => h.id === id || (stream.channel && h.channel === stream.channel) || (stream.videoId && h.videoId === stream.videoId)
         );
       }
@@ -118,7 +120,7 @@ export async function getFavoriteHomies(force = false) {
   fetchPromise = axios
     .get("/profile/homies")
     .then(({ data }) => {
-      cachedHomies = Array.isArray(data) ? data : [];
+      cachedHomies = currentHomies(data);
       cachedUserId = currentUserId;
       try {
         localStorage.setItem(`xplode_fav_homies_${currentUserId}`, JSON.stringify(cachedHomies));
@@ -160,7 +162,7 @@ export async function toggleStreamFavorite(stream) {
 
   try {
     const { data } = await axios.post("/profile/homies/toggle", payload);
-    cachedHomies = Array.isArray(data.favHomies) ? data.favHomies : [];
+    cachedHomies = currentHomies(data.favHomies);
     cachedUserId = currentUserId;
     try {
       localStorage.setItem(`xplode_fav_homies_${currentUserId}`, JSON.stringify(cachedHomies));

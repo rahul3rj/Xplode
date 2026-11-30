@@ -7,8 +7,16 @@ export const SearchProvider = ({ children }) => {
   const [query, setQuery] = useState("");
   const [filteredGames, setFilteredGames] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [catalogVersion, setCatalogVersion] = useState(0);
 
   useEffect(() => {
+    const refresh = () => setCatalogVersion((version) => version + 1);
+    window.addEventListener("xplode:catalog-updated", refresh);
+    return () => window.removeEventListener("xplode:catalog-updated", refresh);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     const handler = setTimeout(() => {
       if (!query.trim()) {
         setFilteredGames([]);
@@ -20,20 +28,20 @@ export const SearchProvider = ({ children }) => {
         setIsLoading(true);
         try {
           const res = await axios.get(`/games/search?q=${encodeURIComponent(query)}`);
-          setFilteredGames(Array.isArray(res.data) ? res.data : []);
+          if (active) setFilteredGames(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
           console.error("Search error:", err);
-          setFilteredGames([]);
+          if (active) setFilteredGames([]);
         } finally {
-          setIsLoading(false);
+          if (active) setIsLoading(false);
         }
       };
 
       fetchSearch();
     }, 300);
 
-    return () => clearTimeout(handler);
-  }, [query]);
+    return () => { active = false; clearTimeout(handler); };
+  }, [query, catalogVersion]);
 
   return (
     <SearchContext.Provider value={{ query, setQuery, filteredGames, isLoading }}>

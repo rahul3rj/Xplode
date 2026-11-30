@@ -56,6 +56,7 @@ router.post("/request/:userId", async (req, res) => {
     ]);
 
     if (!target) return res.status(404).json({ message: "User not found" });
+    if (target.allowFriendRequests === false && !me.friendRequests.received.includes(userId)) return res.status(403).json({ message: "This user is not accepting friend requests." });
     if (me.friends.includes(userId)) return res.status(400).json({ message: "Already friends" });
     if (me.friendRequests.sent.includes(userId)) return res.status(400).json({ message: "Request already sent" });
 
@@ -178,9 +179,11 @@ router.delete("/:userId", async (req, res) => {
 // ——— Get friends list ———
 router.get("/", async (req, res) => {
   try {
+    const compact = req.query.compact === "1";
     const user = await userModel
       .findById(req.user.id)
-      .populate("friends", "name username profilePic status lastSeen")
+      .select("friends")
+      .populate("friends", compact ? "name username status lastSeen" : "name username profilePic status lastSeen")
       .lean();
 
     if (!user) return res.status(404).json({ message: "User not found" });
@@ -191,6 +194,7 @@ router.get("/", async (req, res) => {
       username: f.username,
       status: f.status || "offline",
       lastSeen: f.lastSeen,
+      ...(compact ? { avatarPath: `/community/feed/avatar/${f._id}` } : {}),
       profilePic: f.profilePic?.data
         ? { data: f.profilePic.data.toString("base64"), contentType: f.profilePic.contentType }
         : null,

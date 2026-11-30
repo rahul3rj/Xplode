@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import axios from "../utils/axios";
-import { libraryArtwork } from "../utils/libraryArtwork";
+import { libraryPosterSources } from "../utils/libraryPageArtwork";
 
 const iconRequests = new Map();
 const imageUrl = (value) => {
@@ -45,6 +45,6 @@ export default function LibraryGameIcon({ game }) {
     return () => { active = false; };
   }, [id, knownIcon, visible]);
 
-  const sources = [...new Set([knownIcon || remoteIcon, ...libraryArtwork(game)].filter(Boolean))];
+  const sources = [...new Set([knownIcon || remoteIcon, ...libraryPosterSources(game)].filter(Boolean))];
   return <span className="library-list-icon-frame" ref={container}>{sources[sourceIndex] ? <img className="library-list-cover" src={sources[sourceIndex]} alt="" onError={() => setSourceIndex((index) => index + 1)} /> : <span className="library-list-icon-fallback" aria-hidden="true">{(game.name || "?").charAt(0)}</span>}</span>;
 }

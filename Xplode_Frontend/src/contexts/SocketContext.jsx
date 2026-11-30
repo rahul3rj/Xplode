@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { io } from "socket.io-client";
 import axios from "../utils/axios";
+import { useAuthToken } from "../utils/auth";
 import {
   broadcastVoteUpdate,
   broadcastNewPost,
-  broadcastNewReview,
+  broadcastReviewChange,
   broadcastNewComment,
   broadcastCommentVote,
   broadcastCommentDeleted,
@@ -17,7 +18,9 @@ export function useSocket() {
 }
 
 export function SocketProvider({ children }) {
+  const token = useAuthToken();
   const [socket, setSocket] = useState(null);
+  const [socketConnected, setSocketConnected] = useState(false);
   const [onlineUsers, setOnlineUsers] = useState(new Set());
   const [unreadConversationsCount, setUnreadConversationsCount] = useState(0);
   const [unreadByConversation, setUnreadByConversation] = useState({});
@@ -60,8 +63,13 @@ export function SocketProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) return;
+    if (!token) {
+      setSocket(null);
+      setOnlineUsers(new Set());
+      setUnreadConversationsCount(0);
+      setUnreadByConversation({});
+      return;
+    }
 
     fetchUnreadCount();
 
@@ -73,8 +81,10 @@ export function SocketProvider({ children }) {
     });
 
     newSocket.on("connect", () => {
+      setSocketConnected(true);
       fetchUnreadCount();
     });
+    newSocket.on("disconnect", () => setSocketConnected(false));
 
     newSocket.on("userOnline", ({ userId }) => {
       setOnlineUsers((prev) => new Set([...prev, userId]));
@@ -128,9 +138,8 @@ export function SocketProvider({ children }) {
       broadcastNewPost(post);
     });
 
-    newSocket.on("newCommunityReview", (review) => {
-      broadcastNewReview(review);
-    });
+    newSocket.on("newCommunityReview", broadcastReviewChange);
+    newSocket.on("communityReviewRemoved", broadcastReviewChange);
 
     newSocket.on("newCommunityComment", (comment) => {
       broadcastNewComment(comment);
@@ -150,13 +159,15 @@ export function SocketProvider({ children }) {
     return () => {
       newSocket.disconnect();
       socketRef.current = null;
+      setSocketConnected(false);
     };
-  }, [fetchUnreadCount]);
+  }, [fetchUnreadCount, token]);
 
   return (
     <SocketContext.Provider
       value={{
         socket,
+        socketConnected,
         onlineUsers,
         unreadConversationsCount,
         unreadByConversation,

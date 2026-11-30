@@ -30,7 +30,13 @@
 .library-game-card:hover .library-game-art, .library-game-card:focus-visible .library-game-art { transform: scale(1.06); }
 .library-game-card:hover .library-game-shine, .library-game-card:focus-visible .library-game-shine { inset: 0; opacity: .5; }
 .library-game-card:focus-visible { outline: 2px solid white; outline-offset: 5px; }
-.library-cover-fallback { display: grid; place-items: center; width: 100%; height: 100%; padding: 8px; color: #ddd; background: #222; text-align: center; font-size: 12px; }
+.library-cover-fallback { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; width: 100%; height: 100%; padding: 24px 16px; color: #eee; background: radial-gradient(circle at 50% 28%, #303036, #151518 55%, #0d0d0f); text-align: center; }
+.library-cover-fallback svg { color: #a2a2aa; flex: none; }
+.library-cover-fallback > span { font-size: clamp(13px, 1.1vw, 18px); font-weight: 600; overflow-wrap: anywhere; }
+.library-cover-fallback small { color: #81818a; font-size: 9px; letter-spacing: .16em; }
+.library-detail-banner { overflow: hidden; border-radius: 5px; background: radial-gradient(ellipse at 75% 15%, #35353a, #18181c 50%, #101012); }
+.library-detail-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.55), transparent 70%), linear-gradient(0deg, rgba(0,0,0,.5), transparent 65%); pointer-events: none; }
+.library-detail-title { color: #fff; font-family: store-monument, sans-serif !important; font-size: clamp(18px, 2vw, 30px); line-height: 1.2; text-shadow: 0 2px 12px #000; overflow-wrap: anywhere; }
 .library-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 20px; border-radius: 10px; background: #111; }
 .library-panel-header { margin-bottom: 20px; }
 .library-panel-header h2 { margin: 0; font-family: store-monument, sans-serif; font-size: 16px; font-weight: 400; }

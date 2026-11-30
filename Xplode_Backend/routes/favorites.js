@@ -2,14 +2,24 @@ const express = require("express");
 const router = express.Router();
 const verifyToken = require("../middlewares/verifyToken");
 const favorites = require("../models/favorites");
+const SearchGames = require("../models/SearchGames");
 
 
 
 router.get("/", verifyToken, async (req, res) => {
   try {
     const userId = req.user.id;
-    const favoriteGames = await favorites.find({ user: userId }).sort({ addedAt: -1 });
-    res.status(200).json(favoriteGames);
+    const favoriteGames = await favorites.find({ user: userId }).sort({ addedAt: -1 }).lean();
+    const ids = favoriteGames.map((game) => game.steam_appid).filter(Number.isFinite);
+    const catalogGames = ids.length
+      ? await SearchGames.find({ steam_appid: { $in: ids } }).select("steam_appid description short_description genres").lean()
+      : [];
+    const catalogById = new Map(catalogGames.map((game) => [game.steam_appid, game]));
+    const enriched = favoriteGames.map((favorite) => {
+      const game = catalogById.get(favorite.steam_appid);
+      return game ? { ...favorite, description: game.description, short_description: game.short_description, genres: game.genres } : favorite;
+    });
+    res.status(200).json(enriched);
   } catch (err) {
     console.error("Error fetching favorite games:", err.message);
     res.status(500).json({ message: "Failed to fetch favorite games", error: err.message });

@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+img, svg image {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
 @font-face {
     font-family: "gilroy-light";
     src: url("../Fonts/Gilroy-Light.otf") format("opentype");
@@ -90,3 +96,5 @@
     left: 125%;
   }
 }
+html[data-reduce-motion="true"] *, html[data-reduce-motion="true"] *::before, html[data-reduce-motion="true"] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+html[data-larger-community-text="true"] .community-post .community-post-body, html[data-larger-community-text="true"] .chat-demo-message p { font-size: 16px; }

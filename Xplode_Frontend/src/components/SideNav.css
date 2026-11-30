@@ -5,5 +5,7 @@
 .store-side-nav a.active img, .store-side-nav a:hover img, .store-side-nav a:focus-visible img, .store-side-nav a.active svg, .store-side-nav a:hover svg, .store-side-nav a:focus-visible svg { opacity: 1; }
 .store-side-nav a.active, .store-side-nav a:hover { color: #fff; }
 .store-side-nav a:focus-visible { outline: 2px solid white; outline-offset: 6px; border-radius: 2px; }
+.store-side-nav a.requires-login img, .store-side-nav a.requires-login svg { opacity: .35; }
+.store-side-nav a.requires-login:hover img, .store-side-nav a.requires-login:hover svg, .store-side-nav a.requires-login:focus-visible img, .store-side-nav a.requires-login:focus-visible svg { opacity: .7; }
 @media (max-width: 800px) { .store-side-nav { left: 12px; gap: 25px; } }
 @media (prefers-reduced-motion: reduce) { .store-side-nav a img { transition: none; } }
