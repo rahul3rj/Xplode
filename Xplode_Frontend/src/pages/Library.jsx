@@ -9,6 +9,7 @@ import { recordGameView } from "../utils/gameViews";
 import { storePortraitArtwork } from "../utils/libraryArtwork";
 import { fetchStoreData, readStoreData } from "../utils/storeData";
 import { getUserLibrary, removeFromLibrary, getUserFavorite, removeFromFavorite } from "../utils/addToLibrary";
+import { getAuthToken, tokenPayload } from "../utils/auth";
 import "./library.css";
 
 const filters = [
@@ -39,8 +40,14 @@ export default function Library() {
     let active = true;
     Promise.all([getUserLibrary(), getUserFavorite()]).then(([games, favorites]) => {
       if (!active) return;
-      setUserGames(Array.isArray(games) ? games : []);
-      setUserFavorites(Array.isArray(favorites) ? favorites : []);
+      const token = getAuthToken();
+      const userId = token && tokenPayload(token)?.id;
+      const withLocalLastPlayed = (game) => {
+        const local = userId && window.__XPLODE_DESKTOP__?.getLocalLastPlayed?.(userId, String(game.steam_appid));
+        return local && (!game.lastPlayed || new Date(local) > new Date(game.lastPlayed)) ? { ...game, lastPlayed: local } : game;
+      };
+      setUserGames((Array.isArray(games) ? games : []).map(withLocalLastPlayed));
+      setUserFavorites((Array.isArray(favorites) ? favorites : []).map(withLocalLastPlayed));
     }).catch((err) => {
       console.error("Failed to fetch library:", err);
       if (active) setError(err?.message || "Failed to load your library.");
@@ -54,6 +61,19 @@ export default function Library() {
     else if (filter === "installed") setActiveFilter("installed");
     else setActiveFilter("all");
   }, [location.search]);
+
+  useEffect(() => {
+    const onFinished = (event) => {
+      const { userId, gameId, running, lastPlayed } = event.detail || {};
+      const token = getAuthToken();
+      if (running !== false || !lastPlayed || !token || tokenPayload(token)?.id?.toLowerCase() !== userId) return;
+      const updatePlayed = (games) => games.map((game) => String(game.steam_appid) === String(gameId) ? { ...game, lastPlayed } : game);
+      setUserGames(updatePlayed);
+      setUserFavorites(updatePlayed);
+    };
+    window.addEventListener("xplode:desktop-game-process", onFinished);
+    return () => window.removeEventListener("xplode:desktop-game-process", onFinished);
+  }, []);
 
   const combinedGames = useMemo(() => {
     const combined = new Map();

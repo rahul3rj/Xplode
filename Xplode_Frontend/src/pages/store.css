@@ -115,7 +115,7 @@ html[data-theme="light"] .store-skeleton { background: linear-gradient(100deg, #
 .store-loading { height: 100vh; display: grid; place-items: center; }
 .store-loading img { width: 40px; }
 .store-message { padding: 130px 5% 60px; }
-.store-footer { display: grid; grid-template-columns: minmax(240px, 2.5fr) 1fr 1fr 1.4fr; column-gap: clamp(28px, 4vw, 70px); align-items: start; max-width: 1550px; margin: 0 auto; padding: clamp(110px, 12vw, 200px) 1% clamp(80px, 8vw, 140px); }
+.store-footer { display: grid; grid-template-columns: minmax(240px, 340px) repeat(3, max-content); justify-content: space-between; column-gap: clamp(28px, 4vw, 70px); align-items: start; max-width: 1300px; margin: 0 auto; padding: clamp(110px, 12vw, 200px) 1% clamp(80px, 8vw, 140px); }
 .store-footer-brand { width: min(100%, 340px); }
 .store-footer-logo { display: block; width: clamp(165px, 13vw, 230px); max-width: 100%; margin: 0 0 32px 20px; }
 .store-footer-brand p { max-width: 340px; color: #fff; font-family: store-gilroy-medium, sans-serif; font-size: clamp(11px, .78vw, 14px); line-height: 1.25; }
@@ -130,6 +130,10 @@ html[data-theme="light"] .store-footer-social a:hover { background: #00000014; }
 .store-footer-download { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px; min-width: 112px; min-height: 26px; padding: 3px 12px; border-radius: 999px; background: #fff; color: #000; font-family: store-gilroy-medium, sans-serif; font-size: 11px; text-decoration: none; }
 .store-footer-download img { display: block; width: 19px; height: auto; }
 .store-footer-column { display: flex; flex-direction: column; gap: 15px; color: #858585; font-family: store-gilroy-bold, sans-serif; font-size: clamp(11px, .78vw, 14px); line-height: 1.2; }
+.store-footer-column h2 { margin: 0 0 4px; color: #eee; font: inherit; }
+.store-footer-column a { color: #999; font-family: store-gilroy-medium, sans-serif; text-decoration: none; }
+.store-footer-column a:hover, .store-footer-column a:focus-visible { color: #fff; }
+.store-footer-column a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 @media (max-width: 800px) {
   .store-header { gap: 12px; padding: 0 16px; height: 60px; }
   .store-brand { width: 70px; }

@@ -1,0 +1,18 @@
+.desktop-game-actions { flex: 1 1 auto; min-width: 0; }
+.desktop-game-controls { gap: 12px; }
+.desktop-game-menu { position: relative; }
+.desktop-game-menu summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #1c1c1c; color: #e7e7e7; cursor: pointer; list-style: none; }
+.desktop-game-menu summary::-webkit-details-marker { display: none; }
+.desktop-game-menu summary:hover, .desktop-game-menu[open] summary { background: #303030; }
+.desktop-game-menu summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.desktop-game-menu-popover { position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; min-width: 190px; padding: 5px; border: 1px solid #303030; border-radius: 10px; background: #1b1b1b; box-shadow: 0 12px 30px #0007; }
+.library-detail-actions .desktop-game-menu-popover button { display: flex; justify-content: flex-start; width: 100%; min-height: 38px; padding: 0 11px; border-radius: 6px; background: transparent; color: #ededed; white-space: nowrap; }
+.library-detail-actions .desktop-game-menu-popover button:hover { background: #303030; }
+.desktop-game-message { margin: 9px 0 0; color: #aaa; font-size: 12px; line-height: 1.45; }
+.desktop-game-message.is-error { color: #f99; }
+html[data-theme="light"] .library-page .desktop-game-menu summary { background: #e4e4e4; color: #181818; }
+html[data-theme="light"] .library-page .desktop-game-menu-popover { border-color: #d5d5d5; background: #fff; box-shadow: 0 12px 30px #0002; }
+html[data-theme="light"] .library-page .desktop-game-menu-popover button { color: #181818; }
+html[data-theme="light"] .library-page .desktop-game-menu-popover button:hover { background: #ededed; }
+html[data-theme="light"] .library-page .desktop-game-message { color: #666; }
+html[data-theme="light"] .library-page .desktop-game-message.is-error { color: #a4262c; }

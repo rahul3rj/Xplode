@@ -19,9 +19,23 @@ const { excludedGameIds } = require("../services/excludedGames");
 const { getGameDownload, steamAppId } = require("../services/downloadCatalog");
 const { fillSteamDisplayFields } = require("../services/steamGameDetails");
 const { suggestionPrefixes, rankSuggestions } = require("../services/searchSuggestions");
+const { getConsoleLogo } = require("../services/consoleLogos");
+const { rateLimit } = require("express-rate-limit");
 require("dotenv").config();
 
 router.use(["/home", "/store-sections"], compression());
+
+const consoleLogoLimiter = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false });
+router.get("/console-logo/:appid", consoleLogoLimiter, async (req, res) => {
+  if (!/^[1-9]\d{0,11}$/.test(req.params.appid)) return res.status(400).json({ message: "Invalid game ID" });
+  try {
+    const url = await getConsoleLogo(req.params.appid);
+    res.set("Cache-Control", "public, max-age=3600");
+    return res.json({ url });
+  } catch {
+    return res.status(503).json({ message: "Game logos are temporarily unavailable" });
+  }
+});
 
 // Cache configuration
 const CACHE_DURATION = 3600000; // 1 hour in milliseconds

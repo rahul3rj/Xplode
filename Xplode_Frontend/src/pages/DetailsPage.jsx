@@ -490,7 +490,7 @@ export default function DetailsPage() {
                   Xplode does not own these games and only provides links. Links come from third-party sources; see the <strong>Reddit Piracy Megathread</strong> for more information. We are not responsible for harm caused by downloads.
                 </span>
               </span>}
-              {option.href ? <a href={option.href} target="_blank" rel="noopener noreferrer">
+              {option.href ? <a href={option.href} target="_blank" rel="noopener noreferrer" onClick={option.isDownload && window.__XPLODE_DESKTOP__?.openDownloadPage ? (event) => { event.preventDefault(); window.__XPLODE_DESKTOP__.openDownloadPage(option.href).catch(() => {}); } : undefined}>
                 {option.isDownload ? "Download" : "Visit store"}
                 {option.isDownload ? <ArrowDownToLine size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />}
               </a> : <span className="details-unavailable">{option.unavailableLabel || "Unavailable"}</span>}

@@ -137,7 +137,7 @@ export default function StoreChrome({ user }) {
         </div>}
       </div>
       <div className="store-header-actions">
-        <Link className="store-download" to="/launcher"><img src="/New%20Assets/LOGO%20Download.svg" alt="" /> <span>Download</span></Link>
+        {!window.__XPLODE_DESKTOP__ && <Link className="store-download" to="/launcher"><img src="/New%20Assets/LOGO%20Download.svg" alt="" /> <span>Download</span></Link>}
         <Link className="store-round-button" to="/library?filter=wishlist" aria-label="Wishlist"><Heart fill="currentColor" strokeWidth={2.5} /></Link>
         {token ? <div className="store-notification-wrap" ref={notificationRef}>
           <button className={`store-round-button store-notification${unreadCount > 0 || (notifyMessages && unreadConversationsCount > 0) ? " has-unread" : ""}`} onClick={() => setShowNotifications(!showNotifications)} aria-label={unreadCount > 0 || (notifyMessages && unreadConversationsCount > 0) ? "Notifications, unread items" : "Notifications"} aria-expanded={showNotifications}><Bell fill="currentColor" strokeWidth={2.5} /></button>

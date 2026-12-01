@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Eye, EyeOff } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "../utils/axios";
 import { clearFavoriteHomiesCache } from "../utils/streamFavorites";
 import { safeLoginDestination, setAuthToken } from "../utils/auth";
 import "./login.css";
+
+const WEB_GOOGLE_FLOW = "xplode:google-web-flow";
+const encodeBase64Url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 export default function Login() {
   const [mode, setMode] = useState("signin");
@@ -15,20 +18,43 @@ export default function Login() {
   const [step, setStep] = useState(1);
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [googlePending, setGooglePending] = useState(false);
+  const googleAbort = useRef(null);
+  const googleResultHandled = useRef(false);
   const [message, setMessage] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
   const signingIn = mode === "signin";
 
+  useEffect(() => () => googleAbort.current?.abort(), []);
+
   useEffect(() => {
-    const token = new URLSearchParams(window.location.search).get("token");
-    if (token) {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("token")) {
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+      setMessage({ type: "error", text: "Please start Google sign-in again." });
+      return;
+    }
+    const result = params.get("google");
+    if (!result || googleResultHandled.current) return;
+    googleResultHandled.current = true;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    let flow;
+    try { flow = JSON.parse(sessionStorage.getItem(WEB_GOOGLE_FLOW) || "null"); } catch { flow = null; }
+    sessionStorage.removeItem(WEB_GOOGLE_FLOW);
+    if (result !== "complete" || !flow?.flowId || !flow?.verifier) {
+      setMessage({ type: "error", text: "Google sign-in was not completed. Please try again." });
+      return;
+    }
+    setBusy(true);
+    axios.post("/auth/google/desktop/poll", flow).then(({ data }) => {
+      if (data.status !== "complete" || !data.token) throw new Error("Google sign-in could not be completed.");
       clearFavoriteHomiesCache();
-      setAuthToken(token);
+      setAuthToken(data.token);
       const destination = safeLoginDestination(location.state?.from || sessionStorage.getItem("xplode:login-return"));
       sessionStorage.removeItem("xplode:login-return");
       navigate(destination, { replace: true });
-    }
+    }).catch((error) => setMessage({ type: "error", text: error.response?.data?.message || error.message || "Could not finish Google sign-in. Please try again." })).finally(() => setBusy(false));
   }, [navigate, location.state]);
 
   const switchMode = (nextMode) => {
@@ -85,10 +111,43 @@ export default function Login() {
     }
   };
 
-  const handleGoogle = () => {
-    sessionStorage.setItem("xplode:login-return", safeLoginDestination(location.state?.from));
-    const server = import.meta.env.VITE_SERVER_ORIGIN || "http://localhost:5000";
-    window.location.href = `${server}/api/auth/google`;
+  const handleGoogle = async () => {
+    if (window.__XPLODE_DESKTOP__?.googleSignIn) {
+      const controller = new AbortController();
+      googleAbort.current = controller;
+      setBusy(true);
+      setGooglePending(true);
+      setMessage({ type: "success", text: "Complete Google sign-in in your browser, then return to Xplode." });
+      try {
+        const token = await window.__XPLODE_DESKTOP__.googleSignIn({ signal: controller.signal });
+        if (controller.signal.aborted) return;
+        clearFavoriteHomiesCache();
+        setAuthToken(token);
+        navigate(safeLoginDestination(location.state?.from), { replace: true });
+      } catch (error) {
+        if (!controller.signal.aborted) setMessage({ type: "error", text: error.response?.data?.message || error.message || "Could not sign in with Google. Please try again." });
+      } finally {
+        if (googleAbort.current === controller) { googleAbort.current = null; setBusy(false); setGooglePending(false); }
+      }
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const verifier = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+      const challenge = encodeBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+      const { data } = await axios.post("/auth/google/desktop/start", { challenge, client: "web" });
+      if (!/^desktop_v1_[A-Za-z0-9_-]{43}$/.test(data?.flowId || "")) throw new Error("Could not start Google sign-in.");
+      sessionStorage.setItem(WEB_GOOGLE_FLOW, JSON.stringify({ flowId: data.flowId, verifier }));
+      sessionStorage.setItem("xplode:login-return", safeLoginDestination(location.state?.from));
+      const server = import.meta.env.VITE_SERVER_ORIGIN || "http://localhost:5000";
+      const url = new URL("/api/auth/google/desktop/authorize", server);
+      url.searchParams.set("state", data.flowId);
+      window.location.assign(url.href);
+    } catch (error) {
+      setBusy(false);
+      setMessage({ type: "error", text: error.response?.data?.message || error.message || "Could not start Google sign-in. Please try again." });
+    }
   };
 
   return (
@@ -153,6 +212,7 @@ export default function Login() {
               <button className="auth-google" type="button" onClick={handleGoogle} disabled={busy}>
                 <img src="/LoginPage/google.png" alt="" /> Continue with Google
               </button>
+              {googlePending && <button type="button" className="auth-store-link" onClick={() => { googleAbort.current?.abort(); setMessage(null); }}>Cancel Google sign-in</button>}
             </>
           )}
           <p className="auth-switch">

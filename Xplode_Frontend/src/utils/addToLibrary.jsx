@@ -35,7 +35,7 @@ export const isAuthenticated = () => {
 // Redirect to login if not authenticated
 export const requireAuth = () => {
   if (!isAuthenticated()) {
-    window.location.href = '/login';
+    window.location.href = window.__XPLODE_DESKTOP__ ? '/#/login' : '/login';
     return false;
   }
   return true;

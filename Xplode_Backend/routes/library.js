@@ -124,6 +124,8 @@ router.post("/play/:steamAppId", verifyToken, async (req, res) => {
     const { steamAppId } = req.params;
     const numericAppId = Number(steamAppId);
     const now = new Date();
+    const requestedEnd = req.body?.finished === true ? new Date(req.body?.finishedAt) : null;
+    const playedAt = requestedEnd && Number.isFinite(requestedEnd.getTime()) && requestedEnd <= now && now - requestedEnd <= 30 * 24 * 60 * 60 * 1000 ? requestedEnd : now;
     const { name, portrait_image, hero_image, developers, publishers, categories, movies } = req.body || {};
 
     // Find and update the game in user's library
@@ -132,13 +134,9 @@ router.post("/play/:steamAppId", verifyToken, async (req, res) => {
         user: userId,
         $or: [{ steam_appid: numericAppId }, { steam_appid: steamAppId }],
       },
-      {
-        $set: {
-          lastPlayed: now,
-          lastSelfLaunchAt: now,
-          verified: true,
-        },
-      },
+      req.body?.finished === true
+        ? { $set: { verified: true }, $max: { lastPlayed: playedAt, lastSelfLaunchAt: playedAt } }
+        : { $set: { verified: true, lastPlayed: now, lastSelfLaunchAt: now } },
       { new: true }
     );
 
@@ -155,14 +153,14 @@ router.post("/play/:steamAppId", verifyToken, async (req, res) => {
         movies: movies || [],
         user: userId,
         verified: true,
-        lastPlayed: now,
-        lastSelfLaunchAt: now,
+        lastPlayed: playedAt,
+        lastSelfLaunchAt: playedAt,
       });
       await updatedGame.save();
     }
 
     // Also update user's lastSeen & status
-    await userModel
+    if (req.body?.finished !== true) await userModel
       .findByIdAndUpdate(
         userId,
         {
@@ -178,14 +176,14 @@ router.post("/play/:steamAppId", verifyToken, async (req, res) => {
       io.emit("gamePlayed", {
         userId,
         steam_appid: numericAppId || steamAppId,
-        lastPlayed: now,
+        lastPlayed: updatedGame.lastPlayed,
       });
     }
 
     res.status(200).json({
       success: true,
       message: "Game played successfully",
-      lastPlayed: now,
+      lastPlayed: updatedGame.lastPlayed,
       game: updatedGame,
     });
   } catch (err) {

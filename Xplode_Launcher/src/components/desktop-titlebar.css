@@ -1,0 +1,38 @@
+.xdesktop-titlebar { position: fixed; inset: 0 0 auto; z-index: 9999; display: flex; height: 40px; background: transparent; color: #f0f0f0; }
+.xdesktop-titlebar-drag { flex: 1; min-width: 0; }
+.xdesktop-window-controls { display: flex; align-items: stretch; flex: none; }
+.xdesktop-window-controls button { display: grid; place-items: center; width: 48px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.xdesktop-window-controls svg { filter: drop-shadow(0 1px 2px #000b); }
+.xdesktop-window-controls button:hover { background: #292929; color: #fff; }
+.xdesktop-window-controls .xdesktop-window-close:hover { background: #bb3030; color: #fff; }
+.xdesktop-window-controls button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.xdesktop-content { position: fixed; inset: 0; overflow: hidden; transform: translateZ(0); }
+.xdesktop-content::after { content: ""; position: absolute; z-index: 50; inset: 0 0 auto; height: 180px; background: linear-gradient(to bottom, rgba(0, 0, 0, .68) 0%, rgba(0, 0, 0, .36) 35%, transparent 100%); pointer-events: none; }
+html .xdesktop-content .h-screen { height: 100%; }
+.xdesktop-content .store-header { top: 40px; height: 64px; padding-inline: 32px; }
+/* Extend the scrolled backdrop behind the transparent window controls. */
+html .xdesktop-content .store-header--scrolled { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.xdesktop-content .store-header::before { content: ""; position: absolute; inset: -40px 0 0; z-index: -1; background: rgba(0, 0, 0, .48); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+.xdesktop-content .store-header--scrolled::before { opacity: 1; }
+html[data-theme="light"] .xdesktop-content .store-header--scrolled { background: transparent; }
+html[data-theme="light"] .xdesktop-content .store-header::before { background: rgba(247, 247, 247, .9); }
+.xdesktop-content .store-header--hidden:not(:has(:focus-visible)):not(:has(input:focus)):not(:has(.downloads-menu)):not(:has(.store-notification[aria-expanded="true"])) { transform: translateY(calc(-100% - 40px)); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .xdesktop-content .store-header::before { transition: none; } }
+.xdesktop-content .store-search { flex: 0 1 575px; min-width: 120px; margin-left: 32px; }
+.xdesktop-content .store-search-form { height: 40px; }
+.xdesktop-content .store-header-actions { gap: clamp(12px, 1.1vw, 20px); }
+.xdesktop-content .store-header-actions :is(.store-round-button, .store-avatar) { width: 38px; height: 38px; }
+@media (max-width: 1050px) { .xdesktop-content .store-header { padding-inline: 24px; } .xdesktop-content .store-search { margin-left: 24px; } }
+.xdesktop-content :is(.library-page, .community-page, .chat-page, .profile-page, .search-page-scroll, .settings-page, .live-page) { top: 40px; }
+.xdesktop-content .auth-page { min-height: 100dvh; padding-top: 40px; }
+.xdesktop-content .auth-art { height: calc(100dvh - 40px); }
+/* Keep the page scrollbar out of the title-bar controls. */
+.xdesktop-content :is(.store-page, .game-details-scroll, .search-page-scroll, .settings-page) { scrollbar-width: auto; scrollbar-color: auto; }
+.xdesktop-content :is(.store-page, .game-details-scroll, .search-page-scroll, .settings-page)::-webkit-scrollbar { width: 10px; }
+.xdesktop-content :is(.store-page, .game-details-scroll, .search-page-scroll, .settings-page)::-webkit-scrollbar-track { background: transparent; }
+.xdesktop-content :is(.store-page, .game-details-scroll)::-webkit-scrollbar-track { margin-top: 40px; }
+.xdesktop-content :is(.store-page, .game-details-scroll, .search-page-scroll, .settings-page)::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 999px; background: #777; background-clip: padding-box; }
+.xdesktop-content :is(.store-page, .game-details-scroll, .search-page-scroll, .settings-page)::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: #aaa; }
+.xdesktop-content :is(.store-page, .game-details-scroll, .search-page-scroll, .settings-page)::-webkit-scrollbar-button { display: none; }
+html.xconsole-mode-active .xdesktop-titlebar { display: none; }
+html.xconsole-mode-active .xdesktop-content { inset: 0; }

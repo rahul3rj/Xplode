@@ -16,11 +16,11 @@ export default function StoreFooter() {
           </span>
           <span role="img" aria-label="Instagram"><Instagram size={18} strokeWidth={1.7} aria-hidden="true" /></span>
         </div>
-        <Link className="store-footer-download" to="/library"><img src="/New%20Assets/LOGO%20Download.svg" alt="" />Download</Link>
+        {!window.__XPLODE_DESKTOP__ && <Link className="store-footer-download" to="/library"><img src="/New%20Assets/LOGO%20Download.svg" alt="" />Download</Link>}
       </div>
     </div>
-    <div className="store-footer-column"><span>About Valve</span><span>Jobs</span><span>Steamworks</span><span>Steam Distribution</span><span>Support</span></div>
-    <div className="store-footer-column"><span>About Valve</span><span>Jobs</span><span>Steamworks</span><span>Steam Distribution</span><span>Support</span></div>
-    <div className="store-footer-column"><span>Privacy Policy</span><span>Legal</span><span>Steam Subscriber Agreement</span><span>Refunds</span><span>Cookies</span></div>
+    <nav className="store-footer-column" aria-label="Discover"><h2>Discover</h2><Link to="/store">Store</Link><Link to="/store/search">Search games</Link><Link to="/library">Library</Link><Link to="/library?filter=wishlist">Wishlist</Link></nav>
+    <nav className="store-footer-column" aria-label="Community"><h2>Community</h2><Link to="/community">Community home</Link><Link to="/chat">Chats</Link><Link to="/profile">Your profile</Link></nav>
+    <nav className="store-footer-column" aria-label="Xplode"><h2>Xplode</h2>{!window.__XPLODE_DESKTOP__ && <Link to="/launcher">Xplode Launcher</Link>}<Link to="/settings">Settings</Link><a href="https://github.com/rahul3rj/Xplode" target="_blank" rel="noreferrer">GitHub</a></nav>
   </footer>;
 }

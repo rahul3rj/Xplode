@@ -72,6 +72,7 @@ const LibDetails = ({ game }) => {
   const [logoFailed, setLogoFailed] = useState(false);
   const isVerified = Boolean(game.verified);
   const [showLauncherPrompt, setShowLauncherPrompt] = useState(false);
+  const [desktopActionsTarget, setDesktopActionsTarget] = useState(null);
   const [friendsWhoPlay, setFriendsWhoPlay] = useState([]);
   const [loadingFriends, setLoadingFriends] = useState(true);
   const [friendsError, setFriendsError] = useState(false);
@@ -162,7 +163,7 @@ const LibDetails = ({ game }) => {
         </div>
       </div>
       <div className="library-detail-actions">
-        <div className="library-detail-primary-group">
+        {window.__XPLODE_DESKTOP__?.GameActions ? <window.__XPLODE_DESKTOP__.GameActions game={game} menuTarget={desktopActionsTarget} formatLastPlayed={formatTimeAgo} lastPlayedLabel={lastPlayed ? `Last played ${formatTimeAgo(lastPlayed)}` : null} /> : <div className="library-detail-primary-group">
           <button type="button" className="library-detail-play" onClick={() => setShowLauncherPrompt(true)}>
             {isVerified ? <><Play size={16} fill="currentColor" aria-hidden="true" /> Play</> : <><ShieldCheck size={16} aria-hidden="true" /> Verify now</>}
           </button>
@@ -170,8 +171,8 @@ const LibDetails = ({ game }) => {
             <span>Manage in the Xplode Launcher</span>
             <small>Game launching is coming to the desktop app</small>
           </div>
-        </div>
-        <div className="library-detail-secondary">
+        </div>}
+        <div className="library-detail-secondary" ref={setDesktopActionsTarget}>
           <button type="button" onClick={() => navigate("/store/game/" + game.steam_appid)}><Store size={16} aria-hidden="true" /> Store page <ArrowUpRight size={14} aria-hidden="true" /></button>
           <button type="button" onClick={() => navigate("/community/" + encodeURIComponent(game.steam_appid), { state: { communityGame: game } })}><MessageCircle size={16} aria-hidden="true" /> Community <ArrowUpRight size={14} aria-hidden="true" /></button>
         </div>

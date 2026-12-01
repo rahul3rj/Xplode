@@ -30,7 +30,14 @@ const cookieParser = require("cookie-parser");
 const app = express();
 const server = http.createServer(app);
 
-const allowedOrigins = process.env.CLIENT_ORIGIN.split(",");
+const allowedOrigins = [
+  ...(process.env.CLIENT_ORIGIN || "").split(",").map((origin) => origin.trim()).filter(Boolean),
+  // Tauri serves its bundled application from these platform-specific origins.
+  "tauri://localhost",
+  "http://tauri.localhost",
+  "https://tauri.localhost",
+  ...(process.env.NODE_ENV !== "production" ? ["http://127.0.0.1:1420"] : []),
+];
 const corsOptions = {
   origin: function (origin, callback) {
     // Allow requests with no origin (like mobile apps or curl requests)

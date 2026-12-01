@@ -1,0 +1,1 @@
+These interface effects are from Kenney's Interface Sounds pack, released under CC0 1.0: https://kenney.nl/assets/interface-sounds. The launcher sound profiles are inspired by console styles and are not official Xbox, PlayStation, or Steam sounds.

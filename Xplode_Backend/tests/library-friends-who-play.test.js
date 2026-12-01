@@ -63,3 +63,21 @@ test("a play request records only the requesting user's launch", async (t) => {
   assert.equal(emitted[0][1].userId, "user");
   assert.equal(emitted[0][1].friendId, undefined);
 });
+
+test("a finished desktop game records its end without marking the player in-game", async (t) => {
+  const playHandler = router.stack.find((layer) => layer.route?.path === "/play/:steamAppId").route.stack.at(-1).handle;
+  const endedAt = new Date(Date.now() - 5000);
+  t.mock.method(library, "findOneAndUpdate", async (filter, update) => {
+    assert.equal(filter.user, "user");
+    assert.equal(update.$max.lastPlayed.getTime(), endedAt.getTime());
+    assert.equal(update.$max.lastSelfLaunchAt.getTime(), endedAt.getTime());
+    return { steam_appid: 42, lastPlayed: endedAt };
+  });
+  t.mock.method(userModel, "findByIdAndUpdate", () => assert.fail("A finished session must not set in-game status"));
+  const emitted = [];
+  const res = response();
+  await playHandler({ user: { id: "user" }, params: { steamAppId: "42" }, body: { finished: true, finishedAt: endedAt.toISOString() }, app: { get: () => ({ emit: (...args) => emitted.push(args) }) } }, res);
+  assert.equal(res.code, 200);
+  assert.equal(res.body.lastPlayed, endedAt);
+  assert.equal(emitted[0][1].lastPlayed, endedAt);
+});

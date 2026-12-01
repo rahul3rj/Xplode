@@ -45,7 +45,7 @@ function GameList2Card({ game }) {
     : "linear-gradient(to bottom, rgba(69, 40, 10, 0.3), rgba(69, 40, 10, 0.7))";
 
   return (
-    <div className="w-full h-full flex flex-col justify-start items-center rounded-lg overflow-hidden relative group cursor-pointer" onClick= { ()=> window.location.href = `/store/game/${game.id}`}>
+    <div className="w-full h-full flex flex-col justify-start items-center rounded-lg overflow-hidden relative group cursor-pointer" onClick= { ()=> window.location.href = `${window.__XPLODE_DESKTOP__ ? '/#' : ''}/store/game/${game.id}`}>
       <div
         className="absolute h-[40vh] w-[50vh] bottom-7 -z-20 rounded-full blur-[52px]"
         style={{ background: bgcircle }}

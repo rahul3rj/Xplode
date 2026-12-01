@@ -104,6 +104,7 @@ export default function Chat() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const requestedConversation = searchParams.get("conversation");
+  const requestedFriend = searchParams.get("friend");
   const openedFromLink = useRef(null);
   const [cache] = useState(currentChatCache);
   const {
@@ -322,14 +323,22 @@ export default function Chat() {
   }, [loadConversation]);
 
   useEffect(() => {
-    if (!requestedConversation) { openedFromLink.current = null; return; }
+    if (!requestedConversation) { if (!requestedFriend) openedFromLink.current = null; return; }
     const navigationKey = `${location.key}:${requestedConversation}`;
     if (!conversationsReady || openedFromLink.current === navigationKey) return;
     const conversation = conversations.find((item) => String(item._id) === requestedConversation);
     if (!conversation) return;
     openedFromLink.current = navigationKey;
     openGroup(conversation);
-  }, [requestedConversation, conversationsReady, conversations, openGroup, location.key]);
+  }, [requestedConversation, requestedFriend, conversationsReady, conversations, openGroup, location.key]);
+
+  useEffect(() => {
+    if (requestedConversation || !/^[a-f\d]{24}$/i.test(requestedFriend || "") || !conversationsReady || !sessionValid) return;
+    const navigationKey = `${location.key}:friend:${requestedFriend}`;
+    if (openedFromLink.current === navigationKey) return;
+    openedFromLink.current = navigationKey;
+    openChat(requestedFriend);
+  }, [requestedConversation, requestedFriend, conversationsReady, sessionValid, openChat, location.key]);
 
   useEffect(() => {
     const conversationId = activeConversation?._id;

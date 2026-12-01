@@ -1,0 +1,283 @@
+.xdesktop-console-button { order: -2; }
+.xdesktop-console-button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+.xconsole-root { position: fixed; inset: 0; z-index: 10000; background: #090909; color: #f5f5f5; font-family: store-gilroy-medium, gilroy, sans-serif; }
+html.xconsole-controller-active, html.xconsole-controller-active * { cursor: none !important; }
+.xconsole-shell { width: 100%; height: 100%; }
+.xconsole-opening { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden; background: #050505; animation: xconsole-opening-exit 300ms ease 1200ms both; }
+.xconsole-opening-content { display: flex; flex-direction: column; align-items: center; gap: 32px; }
+.xconsole-opening-logo { display: block; width: clamp(76px, 7vw, 112px); height: auto; filter: brightness(0) invert(1); animation: xconsole-opening-reveal 1000ms cubic-bezier(.16, 1, .3, 1) both; }
+.xconsole-opening-line { width: 92px; height: 2px; overflow: hidden; background: #292929; border-radius: 2px; opacity: 0; animation: xconsole-opening-line-in 250ms ease 300ms forwards; }
+.xconsole-opening-line::after { content: ''; display: block; width: 45%; height: 100%; background: #f5f5f5; transform: translateX(-110%); animation: xconsole-opening-sweep 950ms ease-in-out 350ms both; }
+@keyframes xconsole-opening-reveal { from { opacity: 0; transform: scale(.86); filter: brightness(0) invert(1) blur(5px); } to { opacity: 1; transform: scale(1); filter: brightness(0) invert(1) blur(0); } }
+@keyframes xconsole-opening-line-in { to { opacity: 1; } }
+@keyframes xconsole-opening-sweep { to { transform: translateX(230%); } }
+@keyframes xconsole-opening-exit { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .xconsole-opening, .xconsole-opening-logo, .xconsole-opening-line, .xconsole-opening-line::after { animation: none; } }
+.xconsole, .xconsole * { box-sizing: border-box; }
+.xconsole { display: grid; grid-template-columns: 88px minmax(0, 1fr); width: 100%; height: 100%; overflow: hidden; background: #080808; }
+.xconsole button { font: inherit; cursor: pointer; }
+.xconsole :is(button, a, input, select, textarea):focus { outline: 2px solid #fff; outline-offset: 4px; box-shadow: 0 0 0 3px #080808; }
+html.xconsole-mode-active :is(.downloads-view, .game-verify-dialog) :is(button, a, input, select, textarea):focus { outline: 2px solid #fff; outline-offset: 4px; box-shadow: 0 0 0 3px #080808; }
+html.xconsole-mode-active .downloads-dock { display: none; }
+.xconsole-exit-dialog { width: min(460px, calc(100vw - 36px)); max-height: calc(100vh - 36px); margin: auto; padding: 32px 28px 28px; overflow: auto; border: 0; border-radius: 14px; background: #131313; color: #f6f6f6; box-shadow: 0 24px 80px #000a; font-family: store-gilroy-medium, gilroy, sans-serif; }
+.xconsole-exit-dialog::backdrop { background: #000b; }
+.xconsole-exit-dialog h2 { margin: 0 0 10px; font: 400 22px/1.25 store-monument, sans-serif; }
+.xconsole-exit-dialog > p { color: #aaa; font-size: 14px; line-height: 1.5; }
+.xconsole-exit-options { display: grid; gap: 10px; margin-top: 24px; }
+.xconsole-exit-options button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 11px 14px; border: 0; border-radius: 9px; background: #222; color: #eee; text-align: left; font: inherit; cursor: pointer; }
+.xconsole-exit-options button:hover, .xconsole-exit-options button:focus { background: #333; }
+.xconsole-exit-options button > span { display: grid; flex: 0 0 40px; place-items: center; height: 40px; border-radius: 8px; background: #333; }
+.xconsole-exit-options strong { font-size: 14px; font-weight: 400; }
+.xconsole-exit-cancel { width: 100%; min-height: 44px; margin-top: 16px; border: 0; border-radius: 999px; background: #f2f2f2; color: #111; font: inherit; cursor: pointer; }
+.xconsole-exit-error { color: #ff8e8e !important; }
+html.xconsole-mode-active .xconsole-exit-dialog button:focus { outline: 2px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 2px #080808; }
+.xconsole button:disabled { opacity: .5; cursor: not-allowed; }
+
+.xconsole-sidebar { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 28px 12px 22px; background: #090909; border-right: 1px solid #ffffff0d; }
+.xconsole-brand { width: 32px; max-width: 100%; height: 32px; object-fit: contain; filter: brightness(0) invert(1); }
+.xconsole-nav { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: auto 0; }
+.xconsole-nav-button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 62px; height: 62px; padding: 4px; border: 0; border-radius: 10px; background: transparent; color: #898989; }
+.xconsole-nav-button img { width: 22px; height: 22px; object-fit: contain; opacity: .55; }
+.xconsole-nav-button.is-active img, .xconsole-nav-button:hover img { opacity: 1; }
+.xconsole-avatar-button { width: 42px; height: 42px; padding: 2px; border: 1px solid transparent; border-radius: 50%; background: transparent; }
+.xconsole-avatar-button.is-active { border-color: #fff; }
+.xconsole-avatar-button img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.xconsole-profile-background { position: absolute; inset: 0; z-index: -1; background-size: cover; background-position: center; }
+.xconsole-stage:has(.xconsole-profile) .xconsole-search { display: none; }
+.xconsole-profile { flex: 1; min-height: 0; overflow: auto; padding: clamp(24px, 4vh, 48px) clamp(28px, 6vw, 90px) 50px; scrollbar-width: none; }
+.xconsole-profile::-webkit-scrollbar { display: none; }
+.xconsole-profile-identity { display: flex; align-items: center; gap: 24px; max-width: 1420px; padding-bottom: 28px; margin-bottom: 24px; border-bottom: 1px solid #ffffff24; }
+.xconsole-profile-identity > img { width: clamp(84px, 8vw, 120px); aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 2px solid #ffffffa8; box-shadow: 0 0 0 5px #ffffff12; }
+.xconsole-profile-identity h2 { margin: 10px 0 6px; font: 400 clamp(30px, 3.5vw, 52px)/1.1 store-monument, sans-serif; }
+.xconsole-profile-identity p, .xconsole-profile-about span { color: #aaa; }
+.xconsole-profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1420px; align-items: stretch; margin-bottom: 26px; }
+.xconsole-profile-about, .xconsole-social-card { min-width: 0; padding: 22px; border: 1px solid #ffffff20; border-radius: 12px; background: linear-gradient(140deg, #1d1d1de8, #101010f0); }
+.xconsole-profile-about { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(145px, .22fr) 1fr; align-items: start; column-gap: 24px; }
+.xconsole-profile-about .xconsole-social-eyebrow { grid-column: 1; }
+.xconsole-profile-about h3 { grid-column: 1; }
+.xconsole-profile-about h3, .xconsole-social-heading h3 { margin: 7px 0 0; color: #f5f5f5; font-size: 19px; font-weight: 500; }
+.xconsole-profile-about p { grid-column: 2; grid-row: 1 / span 2; margin: 0; color: #d6d6d6; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.xconsole-social-eyebrow { color: #858585; font-size: 10px; letter-spacing: .12em; }
+.xconsole-social-heading { display: flex; align-items: center; gap: 13px; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid #ffffff1a; }
+.xconsole-social-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid #ffffff20; border-radius: 12px; background: #202020; color: #eee; }
+.xconsole-social-count { display: grid; place-items: center; min-width: 27px; height: 27px; margin-left: auto; padding: 0 8px; border-radius: 99px; background: #242424; color: #aaa; font-size: 11px; }
+.xconsole-social-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.xconsole-social-empty { grid-column: 1 / -1; margin: 0; padding: 15px 0; color: #999; font-size: 13px; line-height: 1.5; }
+.xconsole-person { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 100%; min-width: 0; padding: 14px 8px; border: 1px solid #ffffff0d; border-radius: 9px; background: #ffffff08; color: #eee; text-align: center; transition: background .18s, border-color .18s, transform .18s; }
+.xconsole-person:hover, .xconsole-person:focus { background: #ffffff18; border-color: #ffffff55; transform: translateY(-2px); }
+.xconsole-person > svg { display: none; }
+.xconsole-person-avatar { display: grid; place-items: center; flex: none; width: 52px; height: 52px; overflow: hidden; border: 1px solid #ffffff45; border-radius: 50%; background: #292929; color: #fff; }
+.xconsole-person-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.xconsole-person-details { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
+.xconsole-person-details strong, .xconsole-person-details small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xconsole-person-details strong { font-size: 13px; font-weight: 400; }
+.xconsole-person-details small { color: #959595; font-size: 11px; }
+@media (max-width: 900px) { .xconsole-social-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .xconsole-profile-grid { grid-template-columns: minmax(0, 1fr); } .xconsole-profile-about { grid-column: auto; grid-template-columns: 1fr; } .xconsole-profile-about p { grid-column: 1; grid-row: auto; margin-top: 14px; } .xconsole-social-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } .xconsole-profile-identity { align-items: center; gap: 16px; } }
+
+/* Profile: two open columns with people presented as a console-style shelf. */
+.xconsole-profile { padding-top: clamp(30px, 6vh, 68px); }
+.xconsole-profile-layout { display: grid; grid-template-columns: minmax(250px, 340px) minmax(0, 1fr); gap: clamp(48px, 7vw, 120px); max-width: 1500px; align-items: start; }
+.xconsole-profile-intro { min-width: 0; }
+.xconsole-profile-identity { display: block; margin: 0; padding: 0 0 28px; border-bottom: 1px solid #ffffff2b; }
+.xconsole-profile-identity > img { display: block; width: clamp(94px, 8vw, 120px); margin-bottom: 24px; border: 1px solid #ffffff99; box-shadow: none; }
+.xconsole-profile-identity h2 { margin: 12px 0 8px; font-size: clamp(27px, 2.4vw, 40px); overflow-wrap: anywhere; }
+.xconsole-profile-identity p { margin: 0; color: #a6a6a6; font-size: 14px; }
+.xconsole-profile-about { display: block; margin: 26px 0 32px; padding: 0; border: 0; background: none; }
+.xconsole-profile-about h3 { margin: 0; color: #eee; font-size: 14px; font-weight: 500; }
+.xconsole-profile-about p { margin: 14px 0 0; color: #bcbcbc; font-size: 14px; line-height: 1.65; }
+.xconsole-profile-circle { min-width: 0; padding-top: 7px; }
+.xconsole-circle-heading { display: flex; justify-content: space-between; align-items: center; padding-bottom: 18px; color: #aaa; font-size: 10px; letter-spacing: .16em; border-bottom: 1px solid #ffffff38; }
+.xconsole-circle-heading > span:last-child { color: #aaa; font-size: 15px; }
+.xconsole-social-card { padding: 30px 0 26px; border: 0; border-bottom: 1px solid #ffffff24; border-radius: 0; background: none; }
+.xconsole-social-card + .xconsole-social-card { padding-top: 34px; }
+.xconsole-social-heading { gap: 12px; padding: 0; margin-bottom: 18px; border: 0; }
+.xconsole-social-heading h3 { margin: 0; font-size: 19px; font-weight: 400; }
+.xconsole-social-heading .xconsole-social-eyebrow, .xconsole-social-icon { display: none; }
+.xconsole-social-count { width: auto; height: auto; min-width: 0; margin-left: 0; padding: 0; background: none; color: #858585; font-size: 12px; }
+.xconsole-social-list { display: flex; gap: clamp(10px, 1.2vw, 20px); overflow-x: auto; overflow-y: hidden; padding: 8px 7px 12px; margin: -8px -7px -12px; scrollbar-width: none; scroll-snap-type: x proximity; }
+.xconsole-social-list::-webkit-scrollbar { display: none; }
+.xconsole-social-empty { flex: 1; min-width: 200px; }
+.xconsole-person { flex: 0 0 clamp(92px, 7.2vw, 112px); width: clamp(92px, 7.2vw, 112px); padding: 5px 3px 9px; gap: 11px; border: 0; border-radius: 6px; background: transparent; scroll-snap-align: start; }
+.xconsole-person:hover, .xconsole-person:focus { background: #ffffff12; transform: none; }
+.xconsole-person-avatar { width: clamp(62px, 5vw, 78px); height: auto; aspect-ratio: 1; border: 1px solid #ffffff70; }
+.xconsole-person-details { width: 100%; gap: 5px; }
+.xconsole-person-details strong { color: #f2f2f2; font-size: 13px; }
+.xconsole-person-details small { color: #999; }
+@media (max-width: 900px) { .xconsole-profile-layout { grid-template-columns: minmax(0, 1fr); gap: 44px; } .xconsole-profile-identity { display: flex; align-items: center; gap: 24px; } .xconsole-profile-identity > img { width: 96px; margin: 0; } .xconsole-profile-about { max-width: 600px; } }
+@media (prefers-reduced-motion: reduce) { .xconsole-person { transition: none; } }
+
+/* Console profile: account header followed by one focused social section. */
+.xconsole-profile { padding: clamp(24px, 4vh, 46px) clamp(28px, 4.3vw, 70px) 50px; }
+.xconsole-profile-layout { display: block; width: 100%; max-width: 1500px; }
+.xconsole-profile-intro { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(220px, .75fr) auto; align-items: center; gap: clamp(28px, 4vw, 64px); padding: 20px 0 40px; border-bottom: 1px solid #ffffff32; }
+.xconsole-profile-identity { display: flex; align-items: center; gap: 24px; min-width: 0; padding: 0; margin: 0; border: 0; }
+.xconsole-profile-identity > img { flex: none; width: clamp(90px, 8vw, 126px); margin: 0; border: 2px solid #ffffff9c; }
+.xconsole-profile-identity h2 { margin: 10px 0 8px; font-size: clamp(30px, 3vw, 48px); }
+.xconsole-profile-about { grid-column: auto; grid-row: auto; margin: 0; padding: 0 0 0 26px; border-left: 1px solid #ffffff30; }
+.xconsole-profile-about h3 { color: #aaa; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.xconsole-profile-about p { margin-top: 10px; max-height: 8em; overflow: auto; scrollbar-width: none; font-size: 15px; }
+.xconsole-profile-about p::-webkit-scrollbar { display: none; }
+.xconsole-profile-intro > .xconsole-outline { justify-self: end; white-space: nowrap; }
+.xconsole-social-area { margin-top: clamp(36px, 5vh, 56px); }
+.xconsole-social-tabs { display: flex; gap: 12px; align-items: center; padding: 0 0 16px; border-bottom: 1px solid #ffffff2e; }
+.xconsole-social-tabs button { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 20px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #aaa; font-size: 15px; }
+.xconsole-social-tabs button[aria-selected="true"] { background: #f2f2f2; color: #111; }
+.xconsole-social-tabs button:hover:not([aria-selected="true"]) { color: #fff; background: #ffffff17; }
+.xconsole-social-tabs button span { opacity: .65; font-size: 12px; }
+.xconsole-social-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 14px; max-width: 100%; overflow: visible; padding: 20px 8px; margin: 0; }
+.xconsole-social-list::-webkit-scrollbar { display: none; }
+.xconsole-person { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 16px; width: 100%; min-width: 0; min-height: 104px; padding: 18px; border: 1px solid #ffffff26; border-radius: 8px; background: #151515df; text-align: left; }
+.xconsole-person:hover, .xconsole-person:focus { background: #303030; border-color: #ffffff80; }
+.xconsole-person-avatar { width: 64px; height: 64px; }
+.xconsole-person-details { width: auto; flex: 1; }
+.xconsole-person-details strong { font-size: 15px; }
+.xconsole-person-details small { font-size: 12px; }
+.xconsole-person > svg { display: block; flex: none; color: #888; }
+.xconsole-social-empty { padding: 22px 0; }
+@media (max-width: 1050px) { .xconsole-profile-intro { grid-template-columns: minmax(0, 1fr) auto; } .xconsole-profile-about { grid-column: 1 / -1; grid-row: 2; padding-left: 0; border: 0; } }
+@media (max-width: 700px) { .xconsole-profile-intro { grid-template-columns: minmax(0, 1fr); gap: 22px; } .xconsole-profile-about { grid-column: auto; grid-row: auto; } .xconsole-profile-intro > .xconsole-outline { justify-self: start; } .xconsole-profile-identity > img { width: 80px; } .xconsole-social-tabs button { padding-inline: 12px; font-size: 14px; } }
+.xconsole-profile-identity > img, .xconsole-person, .xconsole-person-avatar { border: 0; }
+.xconsole-profile-intro > .xconsole-outline { border: 0; background: #202020d9; }
+.xconsole-nav-button:hover { background: #1b1b1b; color: #fff; }
+.xconsole-nav-button.is-active { background: #222; color: #fff; }
+.xconsole-nav-button.is-active::before { position: absolute; left: -13px; top: 15px; bottom: 15px; width: 2px; content: ""; border-radius: 2px; background: #fff; }
+.xconsole-sidebar-mark { color: #5e5e5e; font-size: 10px; letter-spacing: .12em; }
+
+.xconsole-stage { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; isolation: isolate; }
+.xconsole-store-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 clamp(28px, 4.3vw, 70px) 44px; scrollbar-width: none; }
+.xconsole-store-scroll::-webkit-scrollbar { display: none; }
+.xconsole-store-hero { position: relative; display: flex; align-items: end; overflow: hidden; min-height: clamp(270px, 34vh, 390px); border-radius: 10px; background: #171717; isolation: isolate; }
+.xconsole-store-hero::after { position: absolute; inset: 0; z-index: -1; content: ""; background: linear-gradient(90deg, #080808f2 0%, #080808ba 38%, #08080816 80%), linear-gradient(0deg, #080808b0, transparent 70%); }
+.xconsole-store-hero-art, .xconsole-store-hero-art img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.xconsole-store-hero-art { z-index: -2; background: linear-gradient(130deg, #222, #101010); }
+.xconsole-store-hero-art img { object-fit: cover; object-position: center; }
+.xconsole-store-hero-content { width: min(590px, 64%); padding: clamp(24px, 3.2vw, 48px); }
+.xconsole-store-kicker { color: #bbb; font-size: 10px; letter-spacing: .16em; }
+.xconsole-store-hero h2 { margin: 14px 0; color: #fff; font: 400 clamp(26px, 3.2vw, 45px)/1.13 store-monument, sans-serif; overflow-wrap: anywhere; }
+.xconsole-store-hero p { display: -webkit-box; overflow: hidden; max-width: 490px; margin: 0 0 22px; color: #ddd; font-size: 14px; line-height: 1.5; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.xconsole-store-browse { margin-top: 34px; }
+.xconsole-store-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin: 0 0 18px; }
+.xconsole-store-heading h2 { margin: 8px 0 0; color: #f5f5f5; font: 400 clamp(20px, 2vw, 27px)/1.2 store-monument, sans-serif; }
+.xconsole-store-heading > span { color: #999; font-size: 12px; white-space: nowrap; }
+.xconsole-store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 16px; padding: 7px; margin: -7px; }
+.xconsole-store-card { display: flex; flex-direction: column; overflow: hidden; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: #151515; color: #fff; text-align: left; }
+.xconsole-store-card:hover, .xconsole-store-card:focus { background: #262626; }
+.xconsole-store-card-art { display: block; width: 100%; aspect-ratio: 460 / 215; overflow: hidden; background: #252525; }
+.xconsole-store-card-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.xconsole-store-art-fallback { display: grid; width: 100%; height: 100%; place-items: center; color: #777; }
+.xconsole-store-card-copy { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 12px 14px; }
+.xconsole-store-card-copy strong { display: -webkit-box; overflow: hidden; font-size: 13px; font-weight: 400; line-height: 1.3; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.xconsole-store-card-copy > span { display: inline-flex; align-items: center; gap: 4px; flex: none; color: #aaa; font-size: 11px; }
+.xconsole-search-page { flex: 1; min-height: 0; overflow: auto; padding: clamp(20px, 4vh, 42px) clamp(28px, 4.3vw, 70px) 48px; scrollbar-width: none; }
+.xconsole-search-page::-webkit-scrollbar { display: none; }
+.xconsole-search-layout { display: grid; grid-template-columns: minmax(320px, 470px) minmax(0, 1fr); gap: clamp(40px, 5vw, 86px); max-width: 1500px; }
+.xconsole-search-entry h2 { margin: 14px 0 10px; color: #f5f5f5; font: 400 clamp(30px, 3.4vw, 48px)/1.1 store-monument, sans-serif; }
+.xconsole-search-entry > p { margin: 0 0 26px; color: #aaa; font-size: 14px; }
+.xconsole-search-field { display: flex; align-items: center; gap: 13px; min-height: 58px; padding: 0 18px; border-radius: 9px; background: #202020; color: #aaa; }
+.xconsole-search-field:focus-within { outline: 2px solid #fff; outline-offset: 4px; }
+.xconsole-search-field input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: #fff; font: 16px store-gilroy-medium, gilroy, sans-serif; }
+.xconsole .xconsole-search-field input:focus { outline: 0; box-shadow: none; }
+.xconsole-search-field input::placeholder { color: #858585; }
+.xconsole-keyboard { display: grid; gap: 7px; margin-top: 22px; }
+.xconsole-keyboard-row { display: flex; justify-content: center; gap: 6px; }
+.xconsole-keyboard-row button { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 6px; background: #242424; color: #f0f0f0; font-size: 13px; }
+.xconsole-keyboard-row button:hover, .xconsole-keyboard-row button:focus { background: #444; }
+.xconsole-keyboard-tools button { flex: 0 1 26%; padding: 0 8px; font-size: 12px; }
+.xconsole-keyboard-tools button:nth-child(2) { flex-basis: 48%; }
+.xconsole-search-results { min-width: 0; }
+.xconsole-search-results-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid #ffffff30; }
+.xconsole-search-results-heading h2 { margin: 0; color: #f5f5f5; font-size: 19px; font-weight: 400; }
+.xconsole-search-results-heading > span { color: #999; font-size: 12px; }
+.xconsole-search-message { display: flex; align-items: center; gap: 12px; margin: 24px 0; color: #aaa; font-size: 14px; line-height: 1.5; }
+.xconsole-search-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 16px; padding: 6px; margin: -6px; }
+@media (max-width: 900px) { .xconsole-search-layout { grid-template-columns: minmax(0, 1fr); gap: 36px; } .xconsole-search-entry { max-width: 550px; } }
+@media (max-width: 700px) { .xconsole-store-scroll { padding-inline: 18px; } .xconsole-store-hero-content { width: 80%; } .xconsole-store-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .xconsole-store-card-copy > span { font-size: 0; } }
+.xconsole-backdrop { position: absolute; z-index: -1; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 75% 30%, #29292c, #111 55%, #080808); }
+.xconsole-backdrop::after { position: absolute; inset: 0; content: ""; background: linear-gradient(90deg, #080808f5 0%, #080808db 25%, #08080872 58%, #0808081c 100%), linear-gradient(0deg, #080808f5 0%, #080808ac 14%, transparent 50%), linear-gradient(180deg, #080808b8 0%, transparent 28%); }
+.xconsole-backdrop-image { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.xconsole-backdrop-enter { animation: xconsole-backdrop-fade 450ms ease-out both; }
+@keyframes xconsole-backdrop-fade { from { opacity: 0; } to { opacity: 1; } }
+.xconsole-header { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 24px; flex: none; min-height: 84px; padding: 18px clamp(28px, 4.3vw, 70px); }
+.xconsole-header { padding-right: 25px; }
+.xconsole-section-label { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.xconsole-section-label h1 { margin: 0; color: #d0d0d0; font-size: 11px; font-weight: 400; letter-spacing: .15em; white-space: nowrap; }
+.xconsole-section-label > span { color: #777; font-size: 12px; }
+.xconsole-system-status { display: flex; flex: none; align-items: center; gap: 16px; color: #f1f1f1; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xconsole-network-status { display: inline-flex; align-items: center; color: #dedede; }
+.xconsole-header-actions { display: flex; align-items: center; gap: 10px; }
+.xconsole-search { display: flex; align-items: center; gap: 10px; width: clamp(180px, 17vw, 260px); height: 40px; padding: 0 13px; border-radius: 7px; background: #151515d9; color: #aaa; }
+.xconsole-search svg { flex: none; }
+.xconsole-search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: #fff; font: 12px store-gilroy-medium, gilroy, sans-serif; }
+.xconsole-search:focus-within { outline: 2px solid #fff; outline-offset: 4px; box-shadow: 0 0 0 3px #080808; }
+.xconsole .xconsole-search input:focus { outline: none; box-shadow: none; }
+.xconsole-search input::placeholder { color: #858585; }
+.xconsole-refresh { display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 7px; background: #151515d9; color: #bdbdbd; }
+.xconsole-refresh:hover { background: #303030; color: #fff; }
+.xconsole-pc-switch { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 15px; border: 0; border-radius: 999px; background: #222; color: #fff; white-space: nowrap; font-size: 12px !important; }
+.xconsole-pc-switch:hover { background: #363636; }
+
+.xconsole-main { position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 0 clamp(28px, 4.3vw, 70px) 10px; }
+.xconsole-feature { display: flex; flex: 1 1 auto; align-items: center; min-height: 0; padding: 8px 0 12px; }
+.xconsole-feature-content { width: min(620px, 55%); min-width: 0; }
+.xconsole-game-info-enter { animation: xconsole-info-enter 280ms ease-out both; }
+@keyframes xconsole-info-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.xconsole-feature-kicker, .xconsole-last-played > span { color: #a0a0a0; font-size: 10px; letter-spacing: .15em; }
+.xconsole-logo { position: relative; display: flex; align-items: flex-end; justify-content: flex-start; width: min(460px, 100%); min-height: 75px; max-height: 160px; margin: 16px 0 22px; }
+.xconsole-logo-placeholder { position: absolute; inset: 0; display: flex; align-items: center; color: #fff; font: 400 clamp(25px, 3.2vw, 48px)/1.12 store-monument, sans-serif; overflow-wrap: anywhere; text-shadow: 0 2px 16px #000; }
+.xconsole-logo .details-logo-frame { display: flex; align-items: flex-end; justify-content: flex-start; width: 100%; min-height: 75px; max-height: 160px; }
+.xconsole-logo img { display: block; max-width: 100%; max-height: 160px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 0 1px #fffa) drop-shadow(0 3px 10px #0009); }
+.xconsole-logo h1 { margin: 0; color: #fff; font: 400 clamp(25px, 3.2vw, 48px)/1.12 store-monument, sans-serif; overflow-wrap: anywhere; text-shadow: 0 2px 16px #000; }
+.xconsole-last-played { display: grid; gap: 7px; margin: 5px 0 20px; }
+.xconsole-last-played strong { color: #ededed; font-size: 13px; font-weight: 400; }
+.xconsole-feature-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 18px; }
+.xconsole-primary, .xconsole-outline, .xconsole-quiet { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 10px 18px; border-radius: 999px; font-size: 12px !important; }
+.xconsole-primary { border: 1px solid #f4f4f4; background: #f4f4f4; color: #111; }
+.xconsole-primary:hover { background: #d9d9d9; border-color: #d9d9d9; }
+.xconsole-outline { border: 1px solid #ffffff55; background: #171717c9; color: #fff; }
+.xconsole-feature-actions .xconsole-outline { border-color: transparent; background: #303030; }
+.xconsole-feature-actions .xconsole-outline:hover { background: #404040; }
+.xconsole-outline:hover { background: #303030; }
+.xconsole-quiet { border: 0; background: transparent; color: #d5d5d5; }
+.xconsole-quiet:hover { color: #fff; }
+.xconsole-file-info { color: #d5d5d5; font-size: 12px; }
+.xconsole-message { margin: 12px 0 0; color: #eee; font-size: 12px; line-height: 1.5; }
+
+.xconsole-shelf { flex: none; min-width: 0; }
+.xconsole-rail-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
+.xconsole-rail-heading h2 { margin: 0; color: #c2c2c2; font-size: 10px; font-weight: 400; letter-spacing: .14em; }
+.xconsole-rail-heading > span { color: #777; font-size: 11px; }
+.xconsole-rail { display: flex; gap: 14px; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: 20px 12px; scroll-behavior: smooth; scroll-snap-type: x mandatory; scroll-padding-inline: 12px; scrollbar-width: none; }
+.xconsole-rail::-webkit-scrollbar { display: none; }
+.xconsole-game { position: relative; display: block; flex: 0 0 clamp(96px, 8vw, 135px); min-width: 0; padding: 0; border: 0; border-radius: 7px; background: #191919; color: #eee; text-align: left; scroll-snap-align: start; transition: transform .2s, box-shadow .2s; }
+.xconsole-game:hover { transform: translateY(-3px); }
+.xconsole-rail:focus-within .xconsole-game.is-selected { transform: scale(1.06); z-index: 1; box-shadow: 0 0 0 2px #fff, 0 8px 26px #0009; }
+.xconsole-rail .xconsole-game:focus { outline: none; }
+.xconsole-poster { display: block; width: 100%; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 6px; background: #222; }
+.xconsole-poster > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.xconsole-poster .xconsole-art-fallback { width: 100%; height: 100%; }
+.xconsole-game:not(.is-selected) .xconsole-poster { filter: brightness(.78); }
+.xconsole-art-fallback { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 12px; background: linear-gradient(145deg, #2b2b2e, #111); color: #c6c6c6; text-align: center; }
+.xconsole-art-fallback span { display: -webkit-box; overflow: hidden; font-size: 12px; line-height: 1.35; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.xconsole-state { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 0; color: #aaa; text-align: center; }
+.xconsole-state h2, .xconsole-state p { margin: 0; }
+.xconsole-state h2 { color: #fff; font-size: 21px; font-weight: 400; }
+.xconsole-state p { max-width: 48ch; line-height: 1.5; }
+.xconsole-spinner { width: 27px; height: 27px; border: 2px solid #555; border-top-color: #fff; border-radius: 50%; animation: xconsole-spin .8s linear infinite; }
+@keyframes xconsole-spin { to { transform: rotate(360deg); } }
+.xconsole-hints { position: relative; z-index: 1; display: flex; flex: none; align-items: center; justify-content: flex-end; height: 64px; padding: 0 23px 22px; color: #a0a0a0; }
+.xconsole-hints span { display: inline-flex; align-items: center; gap: 6px; }
+.xconsole-input-help { position: relative; }
+.xconsole-input-indicator { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #bdbdbd; }
+.xconsole-input-indicator img, .xconsole-input-indicator svg { display: block; width: 38px; height: 38px; object-fit: contain; }
+.xconsole-input-tooltip { position: absolute; right: 0; bottom: calc(100% + 14px); width: max-content; min-width: 205px; max-width: min(300px, calc(100vw - 32px)); padding: 16px; border-radius: 10px; background: #191919; box-shadow: 0 8px 30px #0009; color: #bdbdbd; font-size: 12px; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); transition: opacity .16s ease, transform .16s ease, visibility .16s; }
+.xconsole-input-help:hover .xconsole-input-tooltip, .xconsole-input-help:focus-within .xconsole-input-tooltip { opacity: 1; visibility: visible; transform: translateY(0); }
+.xconsole-input-tooltip strong { display: block; margin-bottom: 12px; color: #fff; font-size: 13px; }
+.xconsole-input-hint { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 5px 0; }
+.xconsole-input-hint kbd { padding: 4px 7px; border-radius: 4px; background: #303030; color: #f5f5f5; font: inherit; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .xconsole-input-tooltip { transition: none; } }
+@media (max-height: 700px) { .xconsole-header { min-height: 68px; padding-top: 12px; padding-bottom: 12px; } .xconsole-logo, .xconsole-logo .details-logo-frame { min-height: 60px; max-height: 110px; } .xconsole-logo img { max-height: 110px; } .xconsole-logo { margin: 9px 0; } .xconsole-game { flex-basis: clamp(80px, 7vw, 110px); } .xconsole-last-played { margin-bottom: 12px; } .xconsole-feature-actions { margin-top: 12px; } }
+@media (max-width: 750px) { .xconsole { grid-template-columns: 62px minmax(0, 1fr); } .xconsole-sidebar { padding: 22px 6px 18px; } .xconsole-brand { width: 48px; } .xconsole-nav-button { width: 48px; height: 56px; } .xconsole-nav-button.is-active::before { left: -7px; } .xconsole-header { gap: 10px; min-height: 70px; padding: 12px 18px; } .xconsole-header-actions { gap: 6px; } .xconsole-search { width: min(180px, 25vw); } .xconsole-refresh { display: none; } .xconsole-pc-switch { padding: 0 11px; } .xconsole-main { padding: 0 18px 8px; } .xconsole-feature-content { width: min(480px, 72%); } .xconsole-hints { height: 60px; padding: 0 10px 18px; } }
+@media (max-width: 750px) { .xconsole-header { padding-right: 12px; } }
+@media (prefers-reduced-motion: reduce) { .xconsole-rail { scroll-behavior: auto; } .xconsole-game { transition: none; } .xconsole-backdrop-enter, .xconsole-game-info-enter { animation: none; } .xconsole-spinner { animation-duration: 2s; } }

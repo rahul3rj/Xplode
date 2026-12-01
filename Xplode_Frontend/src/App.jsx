@@ -29,7 +29,7 @@ export default function App() {
       <Route path="/store" element={<Store />} />
       <Route path="/store/game/:appid" element={<Details />} />
       <Route path="/store/search" element={<SearchPage />} />
-      <Route path="/launcher" element={<Launcher />} />
+      <Route path="/launcher" element={window.__XPLODE_DESKTOP__ ? <Navigate to="/store" replace /> : <Launcher />} />
       <Route path="/game/:appid" element={<LegacyStoreRedirect game />} />
       <Route path="/search" element={<LegacyStoreRedirect />} />
       <Route element={<ProtectedRoute />}>

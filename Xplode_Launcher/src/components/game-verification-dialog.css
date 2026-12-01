@@ -1,0 +1,31 @@
+.game-verify-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 26px; overflow-y: auto; border: 1px solid #303030; border-radius: 14px; background: #141414; color: #f5f5f5; box-shadow: 0 24px 80px #0009; font-family: gilroy, sans-serif; }
+.game-verify-dialog::backdrop { background: #000b; }
+.game-verify-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.game-verify-top > span { color: #888; font-size: 10px; letter-spacing: .12em; }
+.game-verify-close { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: #272727; color: #eee; cursor: pointer; }
+.game-verify-close:hover { background: #383838; }
+.game-verify-dialog h2 { margin: 20px 0 9px; color: inherit; font: 400 21px/1.3 store-monument, sans-serif; }
+.game-verify-dialog > p { margin: 0; color: #a7a7a7; font-size: 13px; line-height: 1.55; }
+.game-verify-dialog > p strong { color: #eee; font-weight: 500; overflow-wrap: anywhere; }
+.game-verify-options { display: grid; gap: 10px; margin-top: 25px; }
+.game-verify-option { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 14px; border: 1px solid #2c2c2c; border-radius: 10px; background: #1d1d1d; color: #f5f5f5; text-align: left; cursor: pointer; transition: background .18s, border-color .18s; }
+.game-verify-option:hover { border-color: #666; background: #262626; }
+.game-verify-option:disabled, .game-verify-close:disabled { opacity: .55; cursor: wait; }
+.game-verify-icon { display: grid; flex: 0 0 42px; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #303030; color: #f2f2f2; }
+.game-verify-icon img { width: 22px; height: 22px; object-fit: contain; }
+.game-verify-copy { display: grid; flex: 1; gap: 5px; min-width: 0; }
+.game-verify-copy strong { font-size: 14px; font-weight: 500; }
+.game-verify-copy small { color: #999; font-size: 12px; line-height: 1.4; }
+.game-verify-arrow { flex: 0 0 auto; color: #929292; }
+.game-verify-dialog > .game-verify-footnote { margin-top: 18px; color: #7f7f7f; font-size: 11px; }
+.game-verify-dialog > .game-verify-error { margin-top: 14px; color: #ff8e8e; }
+.game-verify-dialog :is(button):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+html[data-theme="light"] .game-verify-dialog { border-color: #d8d8d8; background: #fff; color: #151515; }
+html[data-theme="light"] .game-verify-dialog > p { color: #666; }
+html[data-theme="light"] .game-verify-dialog > p strong { color: #151515; }
+html[data-theme="light"] .game-verify-close, html[data-theme="light"] .game-verify-icon { background: #e8e8e8; color: #222; }
+html[data-theme="light"] .game-verify-icon img { filter: invert(1); }
+html[data-theme="light"] .game-verify-option { border-color: #dedede; background: #f5f5f5; color: #181818; }
+html[data-theme="light"] .game-verify-option:hover { border-color: #aaa; background: #ededed; }
+html[data-theme="light"] .game-verify-copy small { color: #6c6c6c; }
+html[data-theme="light"] .game-verify-dialog > .game-verify-error { color: #a4262c; }

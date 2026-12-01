@@ -1,0 +1,14 @@
+/* The launcher reuses components outside its own Vite root. Tell Tailwind to
+   include their utility classes as well as launcher-only components. */
+@import "../../Xplode_Frontend/src/index.css";
+@source "../../Xplode_Frontend/src";
+@source ".";
+.xdesktop-sound-setting select { flex: none; min-width: 165px; padding: 10px 32px 10px 14px; border: 1px solid #3b3b3b; border-radius: 8px; background: #202020; color: #f5f5f5; font: inherit; }
+.xdesktop-sound-setting select:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (max-width: 600px) { .xdesktop-sound-setting { flex-wrap: wrap; } }
+
+/* These fonts are served from the shared public folder in the desktop bundle. */
+@font-face { font-family: "gilroy-light"; src: url("/Fonts/Gilroy-Light.otf") format("opentype"); }
+@font-face { font-family: "gilroy-ebold"; src: url("/Fonts/Gilroy-ExtraBold.otf") format("opentype"); }
+@font-face { font-family: "gilroy-bold"; src: url("/Fonts/Gilroy-Bold.ttf") format("truetype"); }
+@font-face { font-family: "gilroy"; src: url("/Fonts/Gilroy-Regular.ttf") format("truetype"); }
