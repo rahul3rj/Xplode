@@ -1,16 +1,17 @@
 export const launcherVersion = "2.0.0";
 
-// Add the installer URL for each package once the release files are hosted.
+const releaseDownloadBase = `https://github.com/rahul3rj/Xplode/releases/download/v${launcherVersion}/Xplode.Launcher_${launcherVersion}`;
+
 export const windowsBuilds = [
-  { id: "windows-x64-exe", arch: "x64", format: ".exe", label: "Setup installer", url: "" },
-  { id: "windows-x64-msi", arch: "x64", format: ".msi", label: "Windows Installer package", url: "" },
-  { id: "windows-x86-exe", arch: "x86", format: ".exe", label: "Setup installer", url: "" },
-  { id: "windows-x86-msi", arch: "x86", format: ".msi", label: "Windows Installer package", url: "" },
+  { id: "windows-x64-exe", arch: "x64", format: ".exe", label: "Setup installer", url: `${releaseDownloadBase}_x64-setup.exe` },
+  { id: "windows-x64-msi", arch: "x64", format: ".msi", label: "Windows Installer package", url: `${releaseDownloadBase}_x64_en-US.msi` },
+  { id: "windows-x86-exe", arch: "x86", format: ".exe", label: "Setup installer", url: `${releaseDownloadBase}_x86-setup.exe` },
+  { id: "windows-x86-msi", arch: "x86", format: ".msi", label: "Windows Installer package", url: `${releaseDownloadBase}_x86_en-US.msi` },
 ];
 
 export const linuxBuilds = [
-  { id: "linux-x64-appimage", arch: "x64", format: ".AppImage", label: "Portable build", url: "" },
-  { id: "linux-x64-deb", arch: "x64", format: ".deb", label: "Debian and Ubuntu package", url: "" },
+  { id: "linux-x64-appimage", arch: "x64", format: ".AppImage", label: "Portable build", url: `${releaseDownloadBase}_amd64.AppImage` },
+  { id: "linux-x64-deb", arch: "x64", format: ".deb", label: "Debian and Ubuntu package", url: `${releaseDownloadBase}_amd64.deb` },
 ];
 
 export async function recommendLauncherDownload(browser) {

@@ -1,4 +1,9 @@
-<h1 align="center">Xplode</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Xplode_Frontend/public/New%20Assets/LOGO.svg">
+    <img src="docs/xplode-logo-dark.svg" width="230" alt="Xplode">
+  </picture>
+</h1>
 
 <p align="center"><strong>Find your next game. Play it your way. Hang out with your homies.</strong></p>
 
