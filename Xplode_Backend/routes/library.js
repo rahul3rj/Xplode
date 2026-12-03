@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const verifyToken = require("../middlewares/verifyToken");
 const librarys = require("../models/librarys");
+const LauncherInstalls = require("../models/launcherInstalls");
 const { userModel } = require("../models/user");
 
 router.get("/", verifyToken, async (req, res) => {
@@ -15,7 +16,40 @@ router.get("/", verifyToken, async (req, res) => {
   }
 });
 
-// routes/Library.js (continued from your existing code)
+router.put("/installations/:device", verifyToken, async (req, res) => {
+  const { device } = req.params;
+  const { installed, reported } = req.body || {};
+  const validIds = (ids) => Array.isArray(ids) && ids.length <= 10000 &&
+    ids.every(id => Number.isSafeInteger(id) && id > 0 && id <= 9999999999);
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(device) || !validIds(installed) || !validIds(reported)) {
+    return res.status(400).json({ message: "Invalid launcher installation data." });
+  }
+  try {
+    const result = await LauncherInstalls.updateOne({ user: req.user.id, device }, {
+      $set: { installed: [...new Set(installed)] },
+      $addToSet: { reported: { $each: [...new Set([...reported, ...installed])] } },
+    }, { upsert: true });
+    if (result.modifiedCount || result.upsertedCount) {
+      req.app.get("io")?.to(String(req.user.id)).emit("libraryInstallationsChanged");
+    }
+    res.sendStatus(204);
+  } catch {
+    res.status(500).json({ message: "Could not sync installed games." });
+  }
+});
+
+router.get("/installations", verifyToken, async (req, res) => {
+  try {
+    const devices = await LauncherInstalls.find({ user: req.user.id }).select("installed reported -_id").lean();
+    res.set("Cache-Control", "no-store").json({
+      installed: [...new Set(devices.flatMap(device => device.installed))],
+      reported: [...new Set(devices.flatMap(device => device.reported))],
+    });
+  } catch {
+    res.status(500).json({ message: "Could not load installed games." });
+  }
+});
+
 router.post("/add", verifyToken, async (req, res) => {
 
   try {

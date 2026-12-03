@@ -24,6 +24,7 @@ fn main() {
             game_launch::select_steam_game,
             game_launch::launch_steam_game,
             game_launch::get_game_executable,
+            game_launch::list_game_installations,
             game_launch::remove_game_executable,
             game_launch::launch_game_executable,
             game_launch::get_game_process_status,

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowDown, ArrowUpRight, Download, Gamepad2, Image as ImageIcon, MessagesSquare, Monitor, PanelsTopLeft, Radio, Terminal } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Download, Gamepad2, MessagesSquare, Monitor, PanelsTopLeft, Radio, Terminal } from "lucide-react";
 import StoreFooter from "../components/StoreFooter";
-import windowsDemo from "../assets/launcher-downloads/xplode-2.0.0-windows-demo.zip?url&no-inline";
-import linuxDemo from "../assets/launcher-downloads/xplode-2.0.0-linux-demo.zip?url&no-inline";
+import { launcherVersion, linuxBuilds, recommendLauncherDownload, windowsBuilds } from "../utils/launcherDownloads";
+import pcPreview from "../assets/launcher/pc.webp";
+import consolePreview from "../assets/launcher/console.webp";
 import "./store.css";
 import "./launcher.css";
 
@@ -42,17 +43,107 @@ const destinations = [
 ];
 
 const modes = [
-  { id: "pc", name: "PC mode", icon: Monitor, text: "Browse your collection with a mouse and keyboard. Pick a game, manage its install, and start playing from your desk." },
-  { id: "console", name: "Console mode", icon: Gamepad2, text: "Settle in with a controller. Browse the same library and launch a game from across the room." },
+  {
+    id: "pc",
+    name: "PC mode",
+    icon: Monitor,
+    preview: pcPreview,
+    alt: "Xplode Store in the desktop layout, showing the featured banner and Trending Games",
+    text: "Browse your collection with a mouse and keyboard. Pick a game, manage its install, and start playing from your desk.",
+  },
+  {
+    id: "console",
+    name: "Console mode",
+    icon: Gamepad2,
+    preview: consolePreview,
+    alt: "Xplode Launcher in fullscreen Console mode with Cyberpunk 2077 selected in the library",
+    text: "Settle in with a controller. Browse the same library and launch a game from across the room.",
+  },
 ];
 
-const previews = import.meta.glob("../assets/launcher/{pc,console}.webp", { eager: true, import: "default" });
-
-const launcherVersion = "2.0.0";
 const platforms = [
-  { name: "Windows", icon: PanelsTopLeft, demo: windowsDemo, url: import.meta.env.VITE_LAUNCHER_WINDOWS_URL?.trim() },
-  { name: "Linux", icon: Terminal, demo: linuxDemo, url: import.meta.env.VITE_LAUNCHER_LINUX_URL?.trim() },
+  { name: "Windows", icon: PanelsTopLeft, builds: windowsBuilds },
+  { name: "Linux", icon: Terminal, builds: linuxBuilds },
 ];
+
+function PackageDownload({ build, platform }) {
+  const label = `Download Xplode Launcher v${launcherVersion} for ${platform} ${build.arch} (${build.format})`;
+  return (
+    <a
+      className="lp-pill lp-package-download"
+      href={build.url || undefined}
+      role={build.url ? undefined : "link"}
+      aria-disabled={build.url ? undefined : true}
+      aria-label={build.url ? label : `${label}. Link coming soon`}
+      download={build.url ? true : undefined}
+    >
+      Download <Download size={15} aria-hidden="true" />
+    </a>
+  );
+}
+
+function LauncherDownloads() {
+  const [suggestion, setSuggestion] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    recommendLauncherDownload(navigator).then((result) => {
+      if (active) setSuggestion(result);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const suggestedPlatform = platforms.find((platform) => platform.name === suggestion?.os);
+  const suggestedBuild = suggestedPlatform?.builds.find((build) => build.id === suggestion.buildId);
+  const downloadLinksPending = platforms.some(({ builds }) => builds.some((build) => !build.url));
+
+  return (
+    <section className="lp-section" id="launcher-platforms" aria-labelledby="lp-download-title">
+      <div className="lp-rule lp-download-heading">
+        <h2 id="lp-download-title">Downloads</h2>
+        <span className="lp-version">v{launcherVersion}</span>
+      </div>
+
+      {suggestedPlatform && (
+        <div className="lp-recommendation">
+          <span className="lp-recommendation-icon"><suggestedPlatform.icon size={24} aria-hidden="true" /></span>
+          <div className="lp-recommendation-copy">
+            <span>{suggestedBuild ? "Recommended for your device" : "Detected system"}</span>
+            <h3>{suggestedPlatform.name}{suggestedBuild && ` ${suggestedBuild.arch} · ${suggestedBuild.format}`}</h3>
+            <p>{suggestion.message}</p>
+          </div>
+          {suggestedBuild && <PackageDownload build={suggestedBuild} platform={suggestedPlatform.name} />}
+        </div>
+      )}
+
+      <div className="lp-download-list-heading">
+        <h3>All packages</h3>
+        {downloadLinksPending && <span>Download links coming soon</span>}
+      </div>
+      <div className="lp-downloads">
+        {platforms.map((platform) => (
+          <article className="lp-platform" key={platform.name}>
+            <header>
+              <platform.icon size={23} strokeWidth={1.5} aria-hidden="true" />
+              <h4>{platform.name}</h4>
+            </header>
+            <ul className="lp-platform-packages">
+              {platform.builds.map((build) => (
+                <li className="lp-package" key={build.id}>
+                  <div>
+                    <strong>{build.arch} · {build.format}</strong>
+                    <span>{build.label}</span>
+                  </div>
+                  <PackageDownload build={build} platform={platform.name} />
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 const waveHeights = [12, 22, 40, 26, 56, 78, 43, 66, 92, 58, 100, 73, 37, 65, 83, 50, 29, 57, 34, 19, 10];
 
@@ -71,7 +162,6 @@ function FeatureArt({ type }) {
 export default function Launcher({ standalone = false }) {
   const [mode, setMode] = useState(modes[0]);
   const { hash } = useLocation();
-  const screenshot = previews[`../assets/launcher/${mode.id}.webp`];
 
   useEffect(() => {
     if (hash === "#launcher-platforms") document.getElementById("launcher-platforms")?.scrollIntoView({ block: "start" });
@@ -159,40 +249,25 @@ export default function Launcher({ standalone = false }) {
               <p id="lp-mode-description" aria-live="polite">{mode.text}</p>
             </div>
             <figure id="lp-mode-preview" className="lp-mode-preview">
-              {screenshot
-                ? <img src={screenshot} alt={`Xplode Launcher in ${mode.name}`} loading="lazy" />
-                : <figcaption><ImageIcon size={23} strokeWidth={1.3} aria-hidden="true" />{mode.name} screenshot coming soon</figcaption>}
+              {modes.map((preview) => {
+                const selected = mode.id === preview.id;
+                return (
+                  <img
+                    key={preview.id}
+                    src={preview.preview}
+                    alt={preview.alt}
+                    aria-hidden={!selected}
+                    data-active={selected}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                );
+              })}
             </figure>
           </div>
         </section>
 
-        <section className="lp-section" id="launcher-platforms" aria-labelledby="lp-download-title">
-          <div className="lp-rule lp-download-heading">
-            <h2 id="lp-download-title">Downloads</h2>
-            <span>Built with Rust and Tauri</span>
-          </div>
-          <div className="lp-downloads">
-            {platforms.map((platform) => (
-              <article className="lp-platform" key={platform.name}>
-                <header>
-                  <platform.icon size={23} strokeWidth={1.5} aria-hidden="true" />
-                  <span className="lp-version" aria-label={`Version ${launcherVersion}`}>v{launcherVersion}</span>
-                </header>
-                <div className="lp-platform-release">
-                  <h3>{platform.name}</h3>
-                  <a
-                    className="lp-pill"
-                    href={platform.url || platform.demo}
-                    download={platform.url ? true : `xplode-${launcherVersion}-${platform.name.toLowerCase()}-demo.zip`}
-                    aria-label={`Download ${platform.url ? "Xplode Launcher" : "demo ZIP"} v${launcherVersion} for ${platform.name}`}
-                  >
-                    {platform.url ? "Download" : "Download demo"} <Download size={16} aria-hidden="true" />
-                  </a>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
+        <LauncherDownloads />
 
         <StoreFooter />
       </div>

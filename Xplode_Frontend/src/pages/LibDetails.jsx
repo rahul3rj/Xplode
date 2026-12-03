@@ -50,7 +50,6 @@ const getAvatarSrc = (profilePic) => {
 
 function LauncherPrompt({ onClose }) {
   const dialogRef = useRef(null);
-  const hasBothBuilds = Boolean(import.meta.env.VITE_LAUNCHER_WINDOWS_URL?.trim() && import.meta.env.VITE_LAUNCHER_LINUX_URL?.trim());
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -61,8 +60,7 @@ function LauncherPrompt({ onClose }) {
   return <dialog ref={dialogRef} className="library-launcher-dialog" aria-labelledby="library-launcher-title" aria-describedby="library-launcher-description" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="library-launcher-dialog-top"><span className="library-launcher-dialog-icon"><MonitorDown size={22} aria-hidden="true" /></span><button type="button" className="library-launcher-dialog-close" aria-label="Close" onClick={onClose}><X size={19} aria-hidden="true" /></button></div>
     <h2 id="library-launcher-title">Your games, in the launcher</h2>
-    <p id="library-launcher-description">Game verification and launching are coming to the Xplode Launcher. Visit the download page to see the available builds.</p>
-    {!hasBothBuilds && <p className="library-launcher-dialog-note">Some download options currently offer demo files.</p>}
+    <p id="library-launcher-description">Verify and play games in the Xplode Launcher. Visit the download page to see the Windows and Linux packages.</p>
     <div className="library-launcher-dialog-actions"><Link to="/launcher#launcher-platforms" className="library-launcher-dialog-download">Download launcher <ArrowDownToLine size={16} aria-hidden="true" /></Link><button type="button" className="library-launcher-dialog-later" onClick={onClose}>Maybe later</button></div>
   </dialog>;
 }

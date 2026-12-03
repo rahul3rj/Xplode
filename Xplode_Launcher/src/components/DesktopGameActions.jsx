@@ -5,6 +5,7 @@ import { Play, Settings, ShieldCheck, X } from "lucide-react";
 import { tokenPayload, useAuthToken } from "../../../Xplode_Frontend/src/utils/auth";
 import { getGameProcessStatus, getLocalLastPlayed, startGameProcess, stopGameProcess, subscribeGameProcess } from "../gameSessions";
 import GameVerificationDialog from "./GameVerificationDialog";
+import { changeLaunchOption } from "../gameInstallations";
 import "./desktop-game-actions.css";
 
 const errorText = (error) => typeof error === "string" ? error : error?.message || "Something went wrong. Please try again.";
@@ -53,7 +54,7 @@ export default function DesktopGameActions({ game, lastPlayedLabel, formatLastPl
     if (menuRef.current) menuRef.current.open = false;
     setBusy(true); setError("");
     try {
-      const result = await invoke("select_game_executable", { userId, gameId });
+      const result = await changeLaunchOption("select_game_executable", { userId, gameId });
       if (result) { setSaved(result); setShowVerification(false); }
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
@@ -63,7 +64,7 @@ export default function DesktopGameActions({ game, lastPlayedLabel, formatLastPl
     if (!userId || busy || running) return;
     setBusy(true); setError("");
     try {
-      setSaved(await invoke("select_steam_game", { userId, gameId }));
+      setSaved(await changeLaunchOption("select_steam_game", { userId, gameId }));
       setShowVerification(false);
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
@@ -97,7 +98,7 @@ export default function DesktopGameActions({ game, lastPlayedLabel, formatLastPl
     if (!userId || busy) return;
     if (menuRef.current) menuRef.current.open = false;
     setBusy(true); setError("");
-    try { await invoke("remove_game_executable", { userId, gameId }); setSaved(null); }
+    try { await changeLaunchOption("remove_game_executable", { userId, gameId }); setSaved(null); }
     catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   };

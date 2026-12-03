@@ -8,16 +8,18 @@ import { applyPreferences, readPreferences } from "../../Xplode_Frontend/src/uti
 import DesktopGameActions from "./components/DesktopGameActions.jsx";
 import ConsoleSoundSettings from "./components/ConsoleSoundSettings.jsx";
 import DesktopTitleBar from "./components/DesktopTitleBar.jsx";
-import LauncherSmoothScroll from "./components/LauncherSmoothScroll.jsx";
+import SmoothScroll from "../../Xplode_Frontend/src/components/SmoothScroll.jsx";
 import DesktopDownloadManager, { openDownloadPage } from "./components/DesktopDownloadManager.jsx";
 import { DesktopModeControls } from "./ConsoleMode.jsx";
 import { desktopGoogleSignIn } from "./desktopGoogleSignIn.js";
 import { getLocalLastPlayed, initGameSessionTracking } from "./gameSessions.js";
+import { readInstallations, startInstallationSync } from "./gameInstallations.js";
 import "./shared-styles.css";
 import "../../Xplode_Frontend/src/light-theme.generated.css";
 import "../../Xplode_Frontend/src/light-theme.css";
 
-window.__XPLODE_DESKTOP__ = Object.freeze({ GameActions: DesktopGameActions, ConsoleSoundSettings, openDownloadPage, googleSignIn: desktopGoogleSignIn, getLocalLastPlayed });
+window.__XPLODE_DESKTOP__ = Object.freeze({ GameActions: DesktopGameActions, ConsoleSoundSettings, openDownloadPage, googleSignIn: desktopGoogleSignIn, getLocalLastPlayed, readInstallations });
+startInstallationSync();
 initGameSessionTracking().catch(() => {});
 applyTheme(readTheme());
 applyPreferences(readPreferences());
@@ -31,7 +33,7 @@ createRoot(document.getElementById("root")).render(
     <SearchProvider>
       <DesktopTitleBar />
       <div className="xdesktop-content"><App /></div>
-      <LauncherSmoothScroll />
+      <SmoothScroll rootSelector=".xdesktop-content" />
       <DesktopModeControls />
       <DesktopDownloadManager />
     </SearchProvider>

@@ -17,6 +17,7 @@ import { STREAM_FAVORITES_CHANGED } from "../../Xplode_Frontend/src/utils/stream
 import { consoleHeroSources } from "./consoleArtwork.mjs";
 import { getGameProcessStatus, getLocalLastPlayed, startGameProcess, stopGameProcess, subscribeGameProcess } from "./gameSessions";
 import GameVerificationDialog from "./components/GameVerificationDialog";
+import { changeLaunchOption } from "./gameInstallations";
 import ConsoleExitDialog from "./components/ConsoleExitDialog";
 import { consoleNavigationTarget, createRepeatGate, visibleFocusable } from "./consoleNavigation.mjs";
 import { playConsoleSound } from "./consoleSounds";
@@ -606,14 +607,14 @@ export function DesktopModeControls() {
   const selectFile = async () => {
     if (!userId || !selectedGameId || busy) return;
     setBusy(true); setMessage("");
-    try { const result = await invoke("select_game_executable", { userId, gameId: selectedGameId }); if (result) { setInstall(result); setShowVerification(false); } }
+    try { const result = await changeLaunchOption("select_game_executable", { userId, gameId: selectedGameId }); if (result) { setInstall(result); setShowVerification(false); } }
     catch (error) { setMessage(typeof error === "string" ? error : "Couldn’t select the game file. Please try again."); }
     finally { setBusy(false); }
   };
   const selectSteam = async () => {
     if (!userId || !selectedGameId || busy || running) return;
     setBusy(true); setMessage("");
-    try { setInstall(await invoke("select_steam_game", { userId, gameId: selectedGameId })); setShowVerification(false); }
+    try { setInstall(await changeLaunchOption("select_steam_game", { userId, gameId: selectedGameId })); setShowVerification(false); }
     catch (error) { setMessage(typeof error === "string" ? error : "Couldn’t set up Steam. Please try again."); }
     finally { setBusy(false); }
   };

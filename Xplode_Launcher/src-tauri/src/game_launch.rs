@@ -155,10 +155,15 @@ impl GameProcesses {
     }
 }
 
-fn validate_ids(user_id: &str, game_id: &str) -> Result<(), String> {
+fn validate_user(user_id: &str) -> Result<(), String> {
     if user_id.len() != 24 || !user_id.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err("Sign in before selecting a game executable.".into());
     }
+    Ok(())
+}
+
+fn validate_ids(user_id: &str, game_id: &str) -> Result<(), String> {
+    validate_user(user_id)?;
     if game_id.is_empty()
         || game_id.len() > 10
         || !game_id.bytes().all(|c| c.is_ascii_digit())
@@ -406,6 +411,38 @@ pub fn launch_steam_game(
         return Err("This game is not set up to open with Steam.".into());
     }
     open_steam_url(&url)
+}
+
+#[tauri::command]
+pub async fn list_game_installations(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    user_id: String,
+) -> Result<HashMap<String, bool>, String> {
+    authorize(&window)?;
+    let directory = data_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || installed_mappings(&directory, &user_id))
+        .await.map_err(|_| "Could not read installed games.".to_string())?
+}
+
+fn installed_mappings(root: &Path, user_id: &str) -> Result<HashMap<String, bool>, String> {
+    validate_user(user_id)?;
+    let mut games = HashMap::new();
+    let entries = match fs::read_dir(root.join("game-executables").join(user_id.to_ascii_lowercase())) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(games),
+        Err(_) => return Err("Could not read installed games.".into()),
+    };
+    for entry in entries {
+        let path = entry.map_err(|_| "Could not read installed games.")?.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") { continue; }
+        let Some(id) = path.file_stem().and_then(|name| name.to_str()) else { continue };
+        if validate_ids(user_id, id).is_err() { continue; }
+        if let Some(mapping) = read_mapping(root, user_id, id)? {
+            games.insert(id.to_owned(), describe_mapping(mapping).available);
+        }
+    }
+    Ok(games)
 }
 
 #[tauri::command]
@@ -658,12 +695,20 @@ mod tests {
         }
         save_mapping(&dir, USER, "123", &first).unwrap();
         save_mapping(&dir, USER, "123", &second).unwrap();
+        save_selection(&dir, USER, "456", &StoredExecutable { source: GameSource::Steam, path: None }).unwrap();
+        assert_eq!(installed_mappings(&dir, USER).unwrap(), HashMap::from([
+            ("123".to_string(), true), ("456".to_string(), true),
+        ]));
         assert_eq!(
             read_mapping(&dir, USER, "123").unwrap().unwrap().path,
             Some(second.clone())
         );
         fs::remove_file(mapping_path(&dir, USER, "123").unwrap()).unwrap();
         assert!(first.exists() && second.exists());
+        assert!(!installed_mappings(&dir, USER).unwrap().contains_key("123"));
+        save_mapping(&dir, USER, "123", &second).unwrap();
+        fs::remove_file(&second).unwrap();
+        assert_eq!(installed_mappings(&dir, USER).unwrap().get("123"), Some(&false));
         fs::remove_dir_all(dir).unwrap();
     }
 }

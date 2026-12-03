@@ -9,7 +9,9 @@ import { recordGameView } from "../utils/gameViews";
 import { storePortraitArtwork } from "../utils/libraryArtwork";
 import { fetchStoreData, readStoreData } from "../utils/storeData";
 import { getUserLibrary, removeFromLibrary, getUserFavorite, removeFromFavorite } from "../utils/addToLibrary";
-import { getAuthToken, tokenPayload } from "../utils/auth";
+import { getAuthToken, tokenPayload, useAuthToken } from "../utils/auth";
+import axios from "../utils/axios";
+import { useSocket } from "../contexts/SocketContext";
 import "./library.css";
 
 const filters = [
@@ -28,7 +30,43 @@ export default function Library() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
+  const token = useAuthToken();
+  const userId = token && tokenPayload(token)?.id;
+  const { socket } = useSocket() || {};
+  const [installState, setInstallState] = useState(null);
+  const desktop = window.__XPLODE_DESKTOP__;
   const [storeGames, setStoreGames] = useState(() => readStoreData("home") || []);
+
+  useEffect(() => {
+    if (!userId) return;
+    let latest = 0;
+    async function refresh() {
+      const request = ++latest;
+      try {
+        let byId;
+        if (desktop) {
+          byId = await desktop.readInstallations(userId);
+        } else {
+          const { data } = await axios.get("/library/installations");
+          byId = Object.fromEntries(data.reported.map(id => [id, false]));
+          for (const id of data.installed) byId[id] = true;
+        }
+        if (request === latest) setInstallState({ userId, byId });
+      } catch (err) {
+        if (request === latest) console.error("Could not refresh installed games:", err);
+      }
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("xplode:installations-changed", refresh);
+    if (!desktop) socket?.on("libraryInstallationsChanged", refresh);
+    return () => {
+      ++latest;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("xplode:installations-changed", refresh);
+      if (!desktop) socket?.off("libraryInstallationsChanged", refresh);
+    };
+  }, [desktop, userId, socket, activeFilter]);
 
   useEffect(() => {
     let active = true;
@@ -83,8 +121,12 @@ export default function Library() {
       const previous = combined.get(key);
       combined.set(key, { ...previous, ...game, _isLibrary: true, _isFavorite: !!previous?._isFavorite });
     });
-    return [...combined.values()];
-  }, [userGames, userFavorites]);
+    const byId = installState?.userId === userId ? installState?.byId : null;
+    return [...combined.values()].map(game => ({
+      ...game,
+      verified: byId?.[game.steam_appid] ?? (!desktop && Boolean(game.verified)),
+    }));
+  }, [userGames, userFavorites, installState, userId, desktop]);
 
   const storeArtworkById = useMemo(() => {
     const categories = ["trending", "New_Releases", "top_games", "top_records", "Online_Multiplayer_Games", "RPG_Games", "Try_these_also"];
